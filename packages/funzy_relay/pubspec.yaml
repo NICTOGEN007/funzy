@@ -1,0 +1,16 @@
+name: funzy_relay
+description: Relay server for Funzy online private rooms. Forwards frames by room code; never reads them.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.5.0
+
+dependencies:
+  funzy_core:
+    path: ../funzy_core
+dev_dependencies:
+  funzy_games:
+    path: ../funzy_games
+  lints: ^6.1.0
+  test: ^1.33.0
