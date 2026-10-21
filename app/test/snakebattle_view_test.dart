@@ -191,8 +191,12 @@ void main() {
       expect(find.text('Normal'), findsOneWidget);
       expect(find.text('Fast'), findsOneWidget);
 
+      await tester.ensureVisible(find.byKey(const ValueKey('rounds-3')));
+      await tester.pump();
       await tester.tap(find.byKey(const ValueKey('rounds-3')));
       await settle(tester);
+      await tester.ensureVisible(find.byKey(const ValueKey('speed-2')));
+      await tester.pump();
       await tester.tap(find.byKey(const ValueKey('speed-2')));
       await settle(tester);
       expect(r.hostClient.options['roundsToWin'], 3);

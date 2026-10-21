@@ -75,6 +75,28 @@ class _GameTileState extends State<GameTile> with TickerProviderStateMixin {
     super.dispose();
   }
 
+  /// The game's name in the display face. A single long word (Battleship)
+  /// shrinks to fit rather than breaking mid-word.
+  Widget _title(double size) {
+    final text = Text(
+      widget.name.toUpperCase(),
+      maxLines: 3,
+      overflow: TextOverflow.ellipsis,
+      style: funzyDisplay(
+        size: size,
+        color: widget.accent,
+        letterSpacing: 0.4,
+        height: 1.0,
+      ),
+    );
+    if (widget.name.contains(' ')) return text;
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerLeft,
+      child: text,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final start = (widget.index * 70) / (380 + 70 * widget.count);
@@ -123,20 +145,11 @@ class _GameTileState extends State<GameTile> with TickerProviderStateMixin {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Padding(
+                        // Leave room for the sticker in the corner.
                         padding: EdgeInsets.only(
-                          right: widget.badge == null ? 0 : 34,
+                          right: widget.badge == null ? 0 : 52,
                         ),
-                        child: Text(
-                          widget.name.toUpperCase(),
-                          maxLines: 3,
-                          overflow: TextOverflow.ellipsis,
-                          style: funzyDisplay(
-                            size: titleSize,
-                            color: widget.accent,
-                            letterSpacing: 0.4,
-                            height: 1.0,
-                          ),
-                        ),
+                        child: _title(titleSize),
                       ),
                       const SizedBox(height: 7),
                       Container(
@@ -201,14 +214,14 @@ class _GameTileState extends State<GameTile> with TickerProviderStateMixin {
             ),
             if (widget.badge != null)
               Positioned(
-                top: 10,
-                right: 8,
+                top: 8,
+                right: 6,
                 child: Transform.rotate(
                   angle: 0.2,
                   child: Container(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 9,
-                      vertical: 3,
+                      horizontal: 7,
+                      vertical: 2,
                     ),
                     decoration: BoxDecoration(
                       color: const Color(0xFFFF3D5A),
@@ -217,7 +230,7 @@ class _GameTileState extends State<GameTile> with TickerProviderStateMixin {
                     ),
                     child: Text(
                       widget.badge!,
-                      style: funzyDisplay(size: 15, color: Colors.white),
+                      style: funzyDisplay(size: 12.5, color: Colors.white),
                     ),
                   ),
                 ),

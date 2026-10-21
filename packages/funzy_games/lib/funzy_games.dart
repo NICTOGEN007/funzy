@@ -1,5 +1,12 @@
 library;
 
+export 'battleship/definition.dart';
+export 'battleship/logic.dart';
+export 'checkers/definition.dart';
+export 'checkers/logic.dart';
+export 'chess/definition.dart';
+export 'chess/logic.dart';
+export 'chess/rules.dart';
 export 'connect4/definition.dart';
 export 'connect4/logic.dart';
 export 'dotsboxes/definition.dart';
@@ -22,3 +29,5 @@ export 'snakesladders/definition.dart';
 export 'snakesladders/logic.dart';
 export 'tictactoe/definition.dart';
 export 'tictactoe/logic.dart';
+export 'tugofwar/definition.dart';
+export 'tugofwar/logic.dart';

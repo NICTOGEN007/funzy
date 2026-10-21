@@ -180,12 +180,16 @@ void main() {
       expect(find.text('Best of 3'), findsOneWidget);
       expect(find.text('Left side'), findsOneWidget);
 
+      await tester.ensureVisible(find.byKey(const ValueKey('rounds-3')));
+      await tester.pump();
       await tester.tap(find.byKey(const ValueKey('rounds-3')));
       await settle(tester);
       expect(r.hostClient.options['roundsToWin'], 3);
       expect(r.guests.first.options['roundsToWin'], 3);
 
       final ids = [for (final p in r.hostClient.players) p.id];
+      await tester.ensureVisible(find.byKey(const ValueKey('swap-sides')));
+      await tester.pump();
       await tester.tap(find.byKey(const ValueKey('swap-sides')));
       await settle(tester);
       expect(r.hostClient.options['seats'], [ids[1], ids[0]]);

@@ -60,6 +60,9 @@ class PartyRoom {
   final RoomClient me;
   final RoomClient guest;
   final RoomController controller;
+
+  /// Every guest, when a test opens a room with more than one.
+  List<RoomClient> extra = const [];
   Map<String, dynamic> get state => me.session!.latestState!;
 }
 

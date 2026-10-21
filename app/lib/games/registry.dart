@@ -3,6 +3,14 @@ import 'package:funzy_games/funzy_games.dart';
 
 import '../ui/theme.dart';
 import 'game_module.dart';
+import 'battleship/card_art.dart';
+import 'battleship/view.dart';
+import 'checkers/card_art.dart';
+import 'checkers/view.dart';
+import 'chess/card_art.dart';
+import 'chess/view.dart';
+import 'tugofwar/card_art.dart';
+import 'tugofwar/view.dart';
 import 'connect4/card_art.dart';
 import 'connect4/view.dart';
 import 'dotsboxes/card_art.dart';
@@ -73,7 +81,6 @@ final games = <GameModule>[
     cardColor: Color(0xFFE5DAFF),
     accent: Color(0xFF3B2A9E),
     buildArt: Connect4Art.new,
-    badge: 'NEW!',
     buildView: (context, session) => Connect4View(session: session),
   ),
   GameModule(
@@ -81,7 +88,6 @@ final games = <GameModule>[
     cardColor: Color(0xFFFFC2D9),
     accent: DotsBoxesArt.ink,
     buildArt: DotsBoxesArt.new,
-    badge: 'NEW!',
     buildView: (context, session) => DotsBoxesView(session: session),
   ),
   GameModule(
@@ -89,7 +95,6 @@ final games = <GameModule>[
     cardColor: Color(0xFFB8F0D0),
     accent: MemoryArt.ink,
     buildArt: MemoryArt.new,
-    badge: 'NEW!',
     buildView: (context, session) => MemoryView(session: session),
   ),
   GameModule(
@@ -97,8 +102,39 @@ final games = <GameModule>[
     cardColor: Color(0xFFFF9F5A),
     accent: LudoArt.ink,
     buildArt: LudoArt.new,
-    badge: 'NEW!',
     buildView: (context, session) => LudoView(session: session),
+  ),
+  GameModule(
+    definition: const Checkers(),
+    cardColor: Color(0xFFFFD9B3),
+    accent: CheckersArt.ink,
+    buildArt: CheckersArt.new,
+    badge: 'NEW!',
+    buildView: (context, session) => CheckersView(session: session),
+  ),
+  GameModule(
+    definition: const Chess(),
+    cardColor: Color(0xFF3B2A7A),
+    accent: ChessArt.ink,
+    buildArt: ChessArt.new,
+    badge: 'NEW!',
+    buildView: (context, session) => ChessView(session: session),
+  ),
+  GameModule(
+    definition: const Battleship(),
+    cardColor: Color(0xFF2EC4B6),
+    accent: BattleshipArt.ink,
+    buildArt: BattleshipArt.new,
+    badge: 'NEW!',
+    buildView: (context, session) => BattleshipView(session: session),
+  ),
+  GameModule(
+    definition: const TugOfWarGame(),
+    cardColor: Color(0xFFC6F432),
+    accent: TugOfWarArt.ink,
+    buildArt: TugOfWarArt.new,
+    badge: 'NEW!',
+    buildView: (context, session) => TugOfWarView(session: session),
   ),
 ];
 
