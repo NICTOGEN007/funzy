@@ -18,7 +18,7 @@ import 'painter.dart';
 const _tumble = Duration(milliseconds: 650);
 
 /// Steps per second a token hops along the board.
-const _hopRate = 9.0;
+const _hopRate = 4.0;
 
 class LudoView extends StatelessWidget {
   const LudoView({super.key, required this.session});
@@ -85,6 +85,11 @@ class _LudoBodyState extends State<_LudoBody> with TickerProviderStateMixin {
       return;
     }
     if (_apply != null) return; // the pending timer picks up the newest
+    final last = next['last'] as Map?;
+    if (last?['kind'] == 'move' && last?['auto'] == false) {
+      _land(); // the roll was already shown; just hop the chosen token
+      return;
+    }
     _startTumble();
     _apply = Timer(
       MediaQuery.disableAnimationsOf(context) ? Duration.zero : _tumble,

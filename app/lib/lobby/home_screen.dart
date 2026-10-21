@@ -8,6 +8,7 @@ import '../net/lan_discovery.dart';
 import '../ui/bounce.dart';
 import '../ui/theme.dart';
 import '../ui/widgets.dart';
+import 'online_screen.dart';
 import 'room_controller.dart';
 import 'room_screen.dart';
 
@@ -180,6 +181,20 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ],
             ),
+            const SectionLabel('Play online with friends'),
+            Bounce(
+              sound: Sfx.select,
+              child: FilledButton.icon(
+                key: const Key('playOnline'),
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => OnlineScreen(playerName: _playerName),
+                  ),
+                ),
+                icon: const Icon(Icons.public_rounded),
+                label: const Text('Play online'),
+              ),
+            ),
             SectionLabel(
               'Nearby rooms',
               trailing: _scanError == null
@@ -267,7 +282,7 @@ class _Logo extends StatelessWidget {
         const SizedBox(height: 14),
         Text('Funzy', style: funzyDisplay(size: 52, letterSpacing: 1)),
         const Text(
-          'Mini-games with people on your Wi-Fi',
+          'Mini-games with friends, on Wi-Fi or online',
           style: TextStyle(color: FunzyColors.textMuted, fontSize: 15),
         ),
       ],

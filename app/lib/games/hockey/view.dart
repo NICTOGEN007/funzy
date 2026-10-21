@@ -131,30 +131,197 @@ class _HockeyViewState extends State<HockeyView>
       ..sort((a, b) => (a['i'] as int).compareTo(b['i'] as int));
     for (final e in fresh) {
       _lastEvent = e['i'] as int;
-      final power = (e['v'] as num).toDouble();
+      final power = (e['v'] as num).toDouble().clamp(0.0, 1.0);
+      final team = e['team'] as int;
+      final x = (e['x'] as num?)?.toDouble() ?? 0.5;
+      final y = (e['y'] as num?)?.toDouble() ?? _h / 2;
+      final color = team >= 0 ? hockeyTeamColor(team) : Colors.white;
       switch (e['k']) {
-        case 'hit':
+        case 'hit': // puck on a mallet
           _sfx.play(
-            Sfx.puckHit,
-            volume: 0.35 + 0.65 * power,
-            speed: 0.9 + 0.25 * power,
+            Sfx.hockeyHit,
+            volume: 0.45 + 0.55 * power,
+            speed: 0.85 + 0.45 * power,
           );
-          if (e['team'] == myTeam) HapticFeedback.lightImpact();
-        case 'wall':
-          if (_now - _wallSfxAt > 0.06) {
+          _sparks(x, y, color, 8 + (18 * power).round(), 0.7 + 1.1 * power);
+          _ring(x, y, color, 0.08 + 0.12 * power);
+          _scene.puckFlash = 1;
+          _shake(0.15 + 0.45 * power);
+          if (team == myTeam) HapticFeedback.lightImpact();
+        case 'wall': // puck on a rail
+          if (_now - _wallSfxAt > 0.05) {
             _wallSfxAt = _now;
-            _sfx.play(Sfx.puckWall, volume: 0.15 + 0.5 * power);
+            _sfx.play(
+              Sfx.hockeyWall,
+              volume: 0.2 + 0.5 * power,
+              speed: 0.9 + 0.3 * power,
+            );
+          }
+          _scene.railFlashes.add(
+            HockeyRailFlash(x, y, _railColor(x, y, s), power),
+          );
+          _sparks(
+            x,
+            y,
+            Colors.white,
+            3 + (8 * power).round(),
+            0.5 + power,
+            away: _awayFromRail(x, y),
+          );
+          _ring(x, y, Colors.white, 0.04 + 0.05 * power);
+          if (power > 0.55) _shake(0.12 * power);
+        case 'post': // puck on a goal post
+          _sfx.play(Sfx.hockeyPost, volume: 0.5 + 0.5 * power);
+          _sparks(x, y, FunzyColors.gold, 12, 1.1, away: _awayFromRail(x, y));
+          _ring(x, y, FunzyColors.gold, 0.12);
+          _shake(0.3);
+          HapticFeedback.selectionClick();
+        case 'bump': // a mallet against a wall or its team-mate
+          if (power > 0.3) {
+            _sfx.play(Sfx.hockeyBump, volume: 0.3 + 0.4 * power);
+            _ring(x, y, color, 0.06 + 0.05 * power);
+            _sparks(x, y, color, 4, 0.5);
+            if (team == myTeam) HapticFeedback.selectionClick();
           }
         case 'goal':
-          final scorer = e['team'] as int;
-          _sfx.play(Sfx.goal);
+          final scorer = team;
+          _sfx.play(Sfx.hockeyGoal);
+          Future<void>.delayed(
+            const Duration(milliseconds: 250),
+            () => _sfx.play(Sfx.cheer, volume: 0.8),
+          );
           HapticFeedback.heavyImpact();
+          // A fountain from the goal mouth, and rings rippling out of it.
+          final c = hockeyTeamColor(scorer);
+          _sparks(x, y, c, 34, 1.9, away: _awayFromRail(x, y), spread: 1.5);
+          _sparks(
+            x,
+            y,
+            FunzyColors.gold,
+            16,
+            1.5,
+            away: _awayFromRail(x, y),
+            spread: 1.8,
+          );
+          for (var i = 0; i < 3; i++) {
+            _scene.rings.add(
+              HockeyRing(
+                x,
+                y,
+                i.isEven ? c : FunzyColors.gold,
+                0.5 + 0.2 * i,
+                0.7,
+                delay: 0.12 * i,
+              ),
+            );
+          }
+          _shake(1);
           _scene
             ..flash = 1
-            ..flashColor = hockeyTeamColor(scorer)
+            ..flashColor = c
             ..flashAtTop = scorer == myTeam;
       }
     }
+  }
+
+  // ---- collision effects -------------------------------------------------
+
+  /// Hardest an effect may shake the table.
+  static const _maxShake = 0.011;
+  double _shakeAmount = 0;
+  bool _reducedMotion = false;
+  final _random = math.Random();
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _reducedMotion = MediaQuery.disableAnimationsOf(context);
+  }
+
+  void _shake(double amount) {
+    if (_reducedMotion) return;
+    _shakeAmount = math.max(_shakeAmount, amount);
+  }
+
+  /// The inward direction (radians) from the rail nearest to [x], [y].
+  double _awayFromRail(double x, double y) {
+    final toTop = y, toBottom = _h - y, toLeft = x, toRight = 1 - x;
+    final nearest = [toTop, toBottom, toLeft, toRight].reduce(math.min);
+    if (nearest == toTop) return math.pi / 2; // down the screen
+    if (nearest == toBottom) return -math.pi / 2;
+    if (nearest == toLeft) return 0;
+    return math.pi;
+  }
+
+  /// Rails fade from the opponent's colour to ours; tint the flash to match.
+  Color _railColor(double x, double y, Map<String, dynamic> s) {
+    final myTeam = s['myTeam'] as int;
+    final f = (y / _h).clamp(0.0, 1.0);
+    return Color.lerp(hockeyTeamColor(1 - myTeam), hockeyTeamColor(myTeam), f)!;
+  }
+
+  void _sparks(
+    double x,
+    double y,
+    Color color,
+    int count,
+    double speed, {
+    double? away,
+    double spread = math.pi,
+  }) {
+    final n = _reducedMotion ? (count / 3).ceil() : count;
+    for (var i = 0; i < n; i++) {
+      final angle = away == null
+          ? _random.nextDouble() * 2 * math.pi
+          : away + (_random.nextDouble() * 2 - 1) * spread / 2;
+      final v = speed * (0.4 + 0.9 * _random.nextDouble());
+      _scene.sparks.add(
+        HockeySpark(
+          x,
+          y,
+          math.cos(angle) * v,
+          math.sin(angle) * v,
+          Color.lerp(color, Colors.white, 0.35 + 0.4 * _random.nextDouble())!,
+          0.006 + 0.006 * _random.nextDouble(),
+          0.28 + 0.4 * _random.nextDouble(),
+        ),
+      );
+    }
+    // Never let a flurry of hits grow the list without bound.
+    final extra = _scene.sparks.length - 140;
+    if (extra > 0) _scene.sparks.removeRange(0, extra);
+  }
+
+  void _ring(double x, double y, Color color, double reach) {
+    _scene.rings.add(HockeyRing(x, y, color, reach, 0.4));
+    if (_scene.rings.length > 24) _scene.rings.removeAt(0);
+  }
+
+  /// Ages every effect by [dt] seconds and works out this frame's shake.
+  void _stepEffects(double dt, double now) {
+    final drag = math.max(0.0, 1 - 2.6 * dt);
+    for (final p in _scene.sparks) {
+      p.age += dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vx *= drag;
+      p.vy *= drag;
+    }
+    _scene.sparks.removeWhere((p) => p.age >= p.life);
+    for (final r in _scene.rings) {
+      r.age += dt;
+    }
+    _scene.rings.removeWhere((r) => r.age - r.delay >= r.life);
+    for (final f in _scene.railFlashes) {
+      f.age += dt;
+    }
+    _scene.railFlashes.removeWhere((f) => f.age >= HockeyRailFlash.life);
+    _scene.puckFlash = math.max(0, _scene.puckFlash - dt * 4.5);
+    _shakeAmount = math.max(0, _shakeAmount - dt * 3.2);
+    final amp = _shakeAmount * _shakeAmount * _maxShake;
+    _scene
+      ..shakeX = math.sin(now * 91) * amp
+      ..shakeY = math.cos(now * 77) * amp;
   }
 
   void _onPhase(Map<String, dynamic> s) {
@@ -217,6 +384,7 @@ class _HockeyViewState extends State<HockeyView>
       ..puckY = _puckDrawn.dy
       ..puckVisible = phase != 'goal'
       ..flash = math.max(0, _scene.flash - dt * 1.3);
+    _stepEffects(dt, now);
 
     // Mallets.
     final out = <HockeyMallet>[];

@@ -27,5 +27,5 @@ class MemoryMatch extends GameDefinition {
     int seed,
     Map<String, dynamic> options,
   ) =>
-      MemoryLogic(players, seed);
+      MemoryLogic(players, seed, mode: MemoryBoard.modeFor(options['mode']));
 }

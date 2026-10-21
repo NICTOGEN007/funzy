@@ -22,7 +22,13 @@ String generateRoomCode([Random? random]) {
 /// Owns everything for one room on this device and exposes it to the UI.
 /// For a hosting device that includes the [RoomHost] itself.
 class RoomController extends ChangeNotifier {
-  RoomController(this.client, {this.host, this.lan, this.advertiser}) {
+  RoomController(
+    this.client, {
+    this.host,
+    this.lan,
+    this.advertiser,
+    this.relay,
+  }) {
     _sub = client.changes.listen((_) {
       _countResult();
       _playLobbySounds();
@@ -34,6 +40,14 @@ class RoomController extends ChangeNotifier {
   final RoomHost? host;
   final LanHostTransport? lan;
   final LanAdvertiser? advertiser;
+
+  /// Set for a room hosted online: the connection to the relay server.
+  final RelayHostTransport? relay;
+
+  /// The host's link to the relay dropped, so guests can no longer reach
+  /// this room.
+  bool get relayLost => _relayLost;
+  bool _relayLost = false;
   late final StreamSubscription<void> _sub;
   bool _disposed = false;
   GameSession? _scored;
@@ -99,6 +113,61 @@ class RoomController extends ChangeNotifier {
       debugPrint('LAN advertise failed: $e');
     }
     return RoomController(client, host: host, lan: lan, advertiser: advertiser);
+  }
+
+  /// A private room reachable from anywhere through the relay. It isn't
+  /// opened on the local network. A code the relay already has is retried
+  /// with a fresh one.
+  static Future<RoomController> hostingOnline({
+    required String name,
+    required Uri server,
+  }) async {
+    RelayHostTransport? relay;
+    late String code;
+    for (var attempt = 0; relay == null; attempt++) {
+      code = generateRoomCode();
+      final candidate = RelayHostTransport(server, code);
+      try {
+        await candidate.start();
+        relay = candidate;
+      } on RelayException catch (e) {
+        if (!e.conflict || attempt >= 4) rethrow;
+      }
+    }
+    final host = RoomHost(
+      code: code,
+      games: [for (final g in games) g.definition],
+    );
+    host.addTransport(relay);
+    final client = host.createLocalClient(name);
+    await client.connect();
+    final controller = RoomController(client, host: host, relay: relay);
+    relay.lost.then((_) {
+      if (controller._disposed) return;
+      controller._relayLost = true;
+      controller.notifyListeners();
+    });
+    return controller;
+  }
+
+  static Future<RoomController> joinOnline({
+    required String name,
+    required Uri server,
+    required String code,
+  }) async {
+    final client = RoomClient(
+      RelayClientTransport(server, code),
+      name: name,
+      // Ride out network blips: rejoin the same seat instead of leaving.
+      reconnect: () => RelayClientTransport(server, code),
+    );
+    try {
+      await client.connect();
+      return RoomController(client);
+    } catch (e) {
+      await client.leave();
+      rethrow;
+    }
   }
 
   static Future<RoomController> join({

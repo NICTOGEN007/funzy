@@ -8,6 +8,7 @@ import 'package:funzy/games/dotsboxes/view.dart';
 import 'package:funzy/games/ludo/painter.dart';
 import 'package:funzy/games/ludo/view.dart';
 import 'package:funzy/games/memory/view.dart';
+import 'package:funzy/games/snakesladders/die.dart';
 import 'package:funzy/lobby/room_controller.dart';
 import 'package:funzy/lobby/room_screen.dart';
 import 'package:funzy/ui/theme.dart';
@@ -80,7 +81,11 @@ Future<void> settle(WidgetTester tester, [int ms = 120]) async {
 }
 
 /// Starts [game] with the host (shown on screen) and one guest.
-Future<PartyRoom> open(WidgetTester tester, GameDefinition game) async {
+Future<PartyRoom> open(
+  WidgetTester tester,
+  GameDefinition game, {
+  Map<String, dynamic> options = const {},
+}) async {
   late RoomHost host;
   late RoomClient me, guest;
   await tester.runAsync(() async {
@@ -101,6 +106,9 @@ Future<PartyRoom> open(WidgetTester tester, GameDefinition game) async {
   );
   await settle(tester);
   me.pickGame(game.id);
+  if (options.isNotEmpty) {
+    me.setOptions(options); // after picking: picking clears them
+  }
   guest.setReady(true);
   await settle(tester);
   me.startGame();
@@ -282,7 +290,18 @@ void main() {
   });
 
   group('Memory Match', () {
+    /// Every card is on show for the first second (host time).
+    Future<void> intoPlay(WidgetTester tester, PartyRoom r) async {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 1300)),
+      );
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(r.state['phase'], 'play');
+    }
+
     Future<void> myTurn(WidgetTester tester, PartyRoom r) async {
+      await intoPlay(tester, r);
       if (r.state['turn'] != r.me.playerId) {
         // Burn the guest's turn with two cards that cannot be flipped back
         // by anyone else; the host clock then hands the turn over.
@@ -344,6 +363,131 @@ void main() {
       await close(tester, r);
     });
 
+    testWidgets('all the cards start face up, then turn down after a second', (
+      tester,
+    ) async {
+      final r = await open(tester, const MemoryMatch());
+      expect(r.state['phase'], 'preview');
+      expect(find.text('Memorise the cards!'), findsOneWidget);
+      // Every picture is on show (an Icon per card).
+      expect(
+        (r.state['cards'] as List).where((c) => (c as int) >= 0),
+        hasLength(24),
+      );
+      // Taps do nothing yet.
+      await tester.tap(find.byKey(const ValueKey('card-0')));
+      await settle(tester);
+      expect((r.state['up'] as List), isEmpty);
+
+      await intoPlay(tester, r);
+      expect(find.text('Memorise the cards!'), findsNothing);
+      expect(
+        (r.state['cards'] as List).where((c) => (c as int) >= 0),
+        isEmpty,
+        reason: 'all turned down',
+      );
+      await close(tester, r);
+    });
+
+    testWidgets('the lobby picks easy, normal or hard', (tester) async {
+      for (final (mode, count) in [(0, 16), (1, 24), (2, 36)]) {
+        final r = await open(
+          tester,
+          const MemoryMatch(),
+          options: {'mode': mode},
+        );
+        expect(
+          find.byWidgetPredicate(
+            (w) =>
+                w.key is ValueKey<String> &&
+                (w.key! as ValueKey<String>).value.startsWith('card-'),
+          ),
+          findsNWidgets(count),
+          reason: 'mode $mode',
+        );
+        await close(tester, r);
+      }
+    });
+
+    testWidgets('the host sets the difficulty in the lobby; guests see it', (
+      tester,
+    ) async {
+      late RoomHost host;
+      late RoomClient me, guest;
+      await tester.runAsync(() async {
+        host = RoomHost(code: 'MEMLOB', games: const [MemoryMatch()]);
+        final remote = LoopbackHostTransport();
+        host.addTransport(remote);
+        me = host.createLocalClient('Hosty');
+        guest = RoomClient(remote.createClient(), name: 'Guesty');
+        await me.connect();
+        await guest.connect();
+      });
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: funzyTheme(),
+          home: RoomScreen(controller: RoomController(me)),
+        ),
+      );
+      await settle(tester);
+      me.pickGame('memory');
+      await settle(tester);
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('mode-2')),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Easy · 16 cards'), findsOneWidget);
+      expect(find.text('Normal · 24 cards'), findsOneWidget);
+      expect(find.text('Hard · 36 cards'), findsOneWidget);
+      await tester.ensureVisible(find.byKey(const ValueKey('mode-2')));
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('mode-2')));
+      await settle(tester);
+      expect(me.options['mode'], 2);
+      expect(guest.options['mode'], 2);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.runAsync(() async {
+        await guest.leave();
+        await me.leave();
+        await host.close();
+      });
+    });
+
+    testWidgets('a card that turns back down keeps showing its own picture', (
+      tester,
+    ) async {
+      Widget tile(int face) => MaterialApp(
+        theme: funzyTheme(),
+        home: Scaffold(
+          body: Center(
+            child: MemoryCardTile(
+              width: 80,
+              height: 100,
+              face: face,
+              matched: false,
+              onTap: null,
+            ),
+          ),
+        ),
+      );
+      final star = memoryFaces[1].$1, heart = memoryFaces[0].$1;
+      await tester.pumpWidget(tile(1)); // face up, a star
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byIcon(star), findsOneWidget);
+
+      // The host stops sending the picture: -1. Mid-flip, it must still be
+      // the star on screen, not a heart.
+      await tester.pumpWidget(tile(-1));
+      await tester.pump(const Duration(milliseconds: 40));
+      expect(find.byIcon(heart), findsNothing);
+      expect(find.byIcon(star), findsOneWidget);
+
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.byIcon(star), findsNothing, reason: 'turned down now');
+      expect(find.text('?'), findsOneWidget);
+    });
+
     for (final size in [
       const Size(309, 327),
       const Size(400, 800),
@@ -359,6 +503,30 @@ void main() {
         expect(tester.takeException(), isNull);
         await close(tester, r);
       });
+    }
+
+    for (final size in [
+      const Size(309, 327),
+      const Size(400, 800),
+      const Size(900, 500),
+    ]) {
+      testWidgets(
+        'hard (36 cards) fits ${size.width.toInt()}x${size.height.toInt()}',
+        (tester) async {
+          tester.view.physicalSize = size;
+          tester.view.devicePixelRatio = 1;
+          addTearDown(tester.view.reset);
+          final r = await open(
+            tester,
+            const MemoryMatch(),
+            options: {'mode': 2},
+          );
+          expect(tester.takeException(), isNull);
+          await intoPlay(tester, r);
+          expect(tester.takeException(), isNull);
+          await close(tester, r);
+        },
+      );
     }
   });
 
@@ -407,6 +575,11 @@ void main() {
       );
       await tester.tapAt(rect.topLeft + spot);
       await settle(tester);
+      // The roll was already shown: the die must not tumble again.
+      for (var i = 0; i < 20; i++) {
+        expect(tester.widget<DieFace>(find.byType(DieFace)).face, 2);
+        await tester.pump(const Duration(milliseconds: 50));
+      }
       expect(((r.state['tokens'] as Map)[r.me.playerId] as List).cast<int>(), [
         5,
         11,

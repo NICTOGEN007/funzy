@@ -1,4 +1,7 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funzy/audio/sfx.dart';
 import 'package:funzy/games/hockey/painter.dart';
@@ -18,6 +21,9 @@ class _Script {
   List<int> score = [0, 0];
   int serving = 0;
   final actions = <Map<String, dynamic>>[];
+
+  /// What the host reports as having just happened (hits, goals...).
+  List<Map<String, dynamic>> events = [];
 
   Map<String, dynamic> stateFor(String id, List<String> seatIds) {
     final team = seatIds.indexOf(id) < seatIds.length ~/ 2 ? 0 : 1;
@@ -40,7 +46,7 @@ class _Script {
             'p': [0.5, _h - 0.25, 0.0, 0.0],
           },
       ],
-      'events': <Object>[],
+      'events': events,
     };
   }
 }
@@ -256,6 +262,158 @@ void main() {
       await tester.pump();
       expect(find.text('Now tap who to swap with.'), findsNothing);
       await closeRoom(tester, r);
+    });
+  });
+
+  group('collision effects', () {
+    /// Records the phone's haptic feedback, which the view fires for events.
+    List<String> recordHaptics(WidgetTester tester) {
+      final calls = <String>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'HapticFeedback.vibrate') {
+            calls.add(call.arguments as String);
+          }
+          return null;
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+      return calls;
+    }
+
+    Map<String, dynamic> event(
+      int i,
+      String kind, {
+      double v = 0.8,
+      int team = -1,
+      double x = 0.5,
+      double y = 1.0,
+    }) => {'i': i, 'k': kind, 'v': v, 'team': team, 'x': x, 'y': y};
+
+    testWidgets('every kind of collision is handled, and your hits buzz', (
+      tester,
+    ) async {
+      final calls = recordHaptics(tester);
+      final script = _Script()..phase = 'play';
+      final r = await openRoom(tester, 2, game: _ScriptedHockey(script));
+      await startGame(tester, r);
+      calls.clear();
+
+      // The host's host is on team 0.
+      script.events = [
+        event(1, 'hit', team: 0), // my mallet hit the puck
+        event(2, 'hit', team: 1), // theirs did: no buzz for me
+        event(3, 'wall', x: 0, y: 0.9),
+        event(4, 'wall', x: 0.4, y: 0, v: 0.2),
+        event(5, 'post', x: 0.31, y: 0),
+        event(6, 'bump', team: 0, v: 0.9, x: 0.07, y: 1.5),
+        event(7, 'bump', team: 0, v: 0.1), // too soft to count
+      ];
+      await settle(tester);
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(tester.takeException(), isNull);
+      expect(calls, [
+        'HapticFeedbackType.lightImpact', // my hit
+        'HapticFeedbackType.selectionClick', // the post
+        'HapticFeedbackType.selectionClick', // my bump
+      ]);
+
+      calls.clear();
+      script.events = [
+        ...script.events,
+        event(8, 'goal', team: 0, x: 0.4, y: 0),
+      ];
+      await settle(tester);
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(calls, ['HapticFeedbackType.heavyImpact']);
+      expect(tester.takeException(), isNull);
+
+      // Let every effect play out and age away without trouble.
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(tester.takeException(), isNull);
+      await closeRoom(tester, r);
+    });
+
+    testWidgets('a burst of hits cannot flood the screen with effects', (
+      tester,
+    ) async {
+      final script = _Script()..phase = 'play';
+      final r = await openRoom(tester, 2, game: _ScriptedHockey(script));
+      await startGame(tester, r);
+      script.events = [
+        for (var i = 1; i <= 60; i++) event(i, 'hit', team: i % 2, v: 1),
+      ];
+      await settle(tester);
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(tester.takeException(), isNull);
+      await closeRoom(tester, r);
+    });
+
+    // The painter itself: effects must really show up, and then go away.
+    Future<Uint8List> paint(WidgetTester tester, HockeyScene scene) async {
+      const size = Size(200, 200 * _h);
+      final rec = ui.PictureRecorder();
+      HockeyPainter(scene).paint(Canvas(rec), size);
+      late Uint8List bytes;
+      await tester.runAsync(() async {
+        final image = await rec.endRecording().toImage(200, (200 * _h).round());
+        bytes = (await image.toByteData())!.buffer.asUint8List();
+        image.dispose();
+      });
+      return bytes;
+    }
+
+    HockeyScene base() =>
+        HockeyScene()..mallets = [HockeyMallet('a', 0, 0.5, _h - 0.25, true)];
+
+    testWidgets('sparks, rings and rail flashes are drawn', (tester) async {
+      final plain = await paint(tester, base());
+      for (final add in <void Function(HockeyScene)>[
+        (s) => s.sparks.add(
+          HockeySpark(0.5, 0.9, 1, 0.5, Colors.pink, 0.01, 0.5)..age = 0.1,
+        ),
+        (s) =>
+            s.rings.add(HockeyRing(0.5, 0.9, Colors.cyan, 0.2, 0.4)..age = 0.1),
+        (s) => s.railFlashes.add(
+          HockeyRailFlash(0, 0.9, Colors.white, 1)..age = 0.05,
+        ),
+        (s) => s.puckFlash = 1,
+      ]) {
+        final scene = base();
+        add(scene);
+        expect(await paint(tester, scene), isNot(plain));
+      }
+    });
+
+    testWidgets('effects that have run their course draw nothing', (
+      tester,
+    ) async {
+      final plain = await paint(tester, base());
+      final scene = base()
+        ..sparks.add(
+          HockeySpark(0.5, 0.9, 1, 0, Colors.pink, 0.01, 0.4)..age = 0.4,
+        )
+        ..rings.add(HockeyRing(0.5, 0.9, Colors.cyan, 0.2, 0.4)..age = 0.5)
+        ..railFlashes.add(HockeyRailFlash(0, 0.9, Colors.white, 1)..age = 0.5);
+      expect(await paint(tester, scene), plain);
+    });
+
+    testWidgets('screen shake moves the picture', (tester) async {
+      final plain = await paint(tester, base());
+      final scene = base()
+        ..shakeX = 0.01
+        ..shakeY = 0.008;
+      expect(await paint(tester, scene), isNot(plain));
     });
   });
 

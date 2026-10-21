@@ -1,0 +1,10 @@
+FUNZY - TODO BEFORE THE FINAL RELEASE BUILD
+============================================
+Check every item here before building the final release APK.
+Claude: remind the user of anything still open here before a release build.
+
+[ ] Add a How To Play menu
+[ ] Run at least one relay server (packages/funzy_relay: --name, Dockerfile) behind TLS and build the release app with --dart-define=FUNZY_RELAYS=wss://...; the Play online list is empty until a server is up
+[ ] Test online play on two real phones (one on mobile data): a full game, a rematch, and a hockey/fighters feel check for the extra relay latency
+[ ] Later: let a host phone reconnect to the relay and keep its room after a network blip
+[ ] Later: keep a backgrounded host phone alive (Android foreground service) so online rooms don't close

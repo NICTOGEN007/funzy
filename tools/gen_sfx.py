@@ -292,6 +292,65 @@ def start():
     return out
 
 
+SQUARE = ((1, 1.0), (3, 0.33), (5, 0.2))  # a buzzy, arcade-ish voice
+
+
+def hockey_hit():
+    """Arcade zap: a bright falling square sweep over a thump and a click."""
+    return mix(noise_burst(0.012, 90, 0.8),
+               sweep(1500, 420, 0.11, 22, harmonics=SQUARE),
+               scaled(sweep(170, 70, 0.09, 28), 0.8))
+
+
+def hockey_wall():
+    """Rail ping: a short rising chirp."""
+    return mix(sweep(900, 1700, 0.06, 28, harmonics=((1, 1.0), (2, 0.3))),
+               scaled(noise_burst(0.01, 100, 0.5), 0.4))
+
+
+def hockey_post():
+    """Goal post: a metallic clang from inharmonic partials."""
+    base = 540
+    parts = [scaled(tone(base * r, 0.5, d, ((1, 1.0),), attack=0.0006), g)
+             for r, d, g in ((1.0, 7, 1.0), (2.76, 9, 0.7),
+                             (5.4, 12, 0.5), (8.93, 16, 0.35))]
+    return mix(noise_burst(0.01, 100, 0.8), *parts)
+
+
+def hockey_bump():
+    """A mallet meeting a wall or a team-mate: a soft low blip."""
+    return mix(sweep(210, 95, 0.09, 25, harmonics=((1, 1.0), (2, 0.4))),
+               scaled(noise_burst(0.015, 60, 0.2), 0.5))
+
+
+def hockey_goal():
+    """Goal! A rising run of arcade notes landing on a bright chord."""
+    out = []
+    place(out, sweep(220, 1300, 0.32, 2.2, harmonics=SQUARE), 0.0, 0.5)
+    for i, n in enumerate(["C5", "E5", "G5", "C6", "E6"]):
+        place(out, tone(NOTE[n], 0.16, 7, SQUARE), 0.1 + i * 0.07, 0.8)
+    for n, gain in [("C6", 0.9), ("E6", 0.8), ("G6", 0.7)]:
+        place(out, tone(NOTE[n], 0.7, 3.6, SQUARE), 0.5, gain)
+    for _ in range(10):  # sparkles
+        place(out, tone(rng.uniform(2200, 4200), 0.05, 40), rng.uniform(0.4, 1.0), 0.18)
+    return out
+
+
+def cheer():
+    """A crowd roaring and clapping: band-limited noise swelling then fading."""
+    n = int(RATE * 1.6)
+    out, a, b = [], 0.0, 0.0
+    for i in range(n):
+        u = i / n
+        a += 0.22 * (rng.uniform(-1, 1) - a)
+        b += 0.03 * (a - b)
+        swell = math.sin(math.pi * min(1.0, u * 1.15)) ** 0.8
+        out.append((a - b) * swell * 2.2)
+    for _ in range(26):
+        place(out, noise_burst(0.012, 80, 0.6), rng.uniform(0.15, 1.4), 0.5)
+    return out
+
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     for name, fn in [("roll", dice_roll), ("land", land), ("step", step),
@@ -303,5 +362,8 @@ if __name__ == "__main__":
                      ("fireball", fireball), ("ko", ko), ("eat", eat),
                      ("crash", crash), ("tap", tap), ("select", select),
                      ("back", back), ("ready", ready), ("join", join),
-                     ("start", start)]:
+                     ("start", start), ("hockeyHit", hockey_hit),
+                     ("hockeyWall", hockey_wall), ("hockeyPost", hockey_post),
+                     ("hockeyBump", hockey_bump), ("hockeyGoal", hockey_goal),
+                     ("cheer", cheer)]:
         save(name, fn())

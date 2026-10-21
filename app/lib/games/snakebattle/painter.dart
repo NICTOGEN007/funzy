@@ -1,5 +1,4 @@
 import 'dart:math' as math;
-import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:funzy_games/funzy_games.dart';
@@ -60,12 +59,10 @@ class SnakeScene extends ChangeNotifier {
   void repaint() => notifyListeners();
 }
 
-/// Draws the arena. The canvas is exactly the arena: `size.width` is
-/// [SnakeArena.cols] cells.
-class SnakePainter extends CustomPainter {
-  SnakePainter(this.scene) : super(repaint: scene);
-
-  final SnakeScene scene;
+/// The arena floor: board, grid lines and rim. It never changes, so the view
+/// puts it in its own layer and it is rasterised once per size.
+class SnakeBoardPainter extends CustomPainter {
+  const SnakeBoardPainter();
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -77,7 +74,6 @@ class SnakePainter extends CustomPainter {
     canvas.drawRRect(board, Paint()..color = const Color(0xFF111115));
     canvas.save();
     canvas.clipRRect(board);
-
     final grid = Paint()
       ..color = Colors.white.withValues(alpha: 0.035)
       ..strokeWidth = math.max(1, 0.04 * k);
@@ -91,7 +87,48 @@ class SnakePainter extends CustomPainter {
     for (var y = 1; y < SnakeArena.rows; y++) {
       canvas.drawLine(Offset(0, y * k), Offset(size.width, y * k), grid);
     }
+    canvas.restore();
+    canvas.drawRRect(
+      board,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = math.max(1.5, 0.1 * k)
+        ..color = FunzyColors.primary.withValues(alpha: 0.55),
+    );
+  }
 
+  @override
+  bool shouldRepaint(SnakeBoardPainter old) => false;
+}
+
+/// Draws the snakes, apples and effects over the floor. The canvas is exactly
+/// the arena: `size.width` is [SnakeArena.cols] cells.
+///
+/// This runs every frame on phones, so it avoids anything expensive: no blur
+/// filters (the glow is a couple of wider, fainter strokes), no shaders built
+/// per frame, and the [Paint]s are reused rather than allocated.
+class SnakePainter extends CustomPainter {
+  SnakePainter(this.scene) : super(repaint: scene);
+
+  final SnakeScene scene;
+
+  final _fill = Paint();
+  final _line = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeCap = StrokeCap.round
+    ..strokeJoin = StrokeJoin.round;
+  TextPainter? _tag;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final k = size.width / SnakeArena.cols;
+    canvas.save();
+    canvas.clipRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(0, 0, size.width, SnakeArena.rows * k),
+        Radius.circular(0.6 * k),
+      ),
+    );
     for (final f in scene.food) {
       _apple(canvas, k, f);
     }
@@ -109,65 +146,61 @@ class SnakePainter extends CustomPainter {
       _burst(canvas, k, b);
     }
     canvas.restore();
-
-    canvas.drawRRect(
-      board,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = math.max(1.5, 0.1 * k)
-        ..color = FunzyColors.primary.withValues(alpha: 0.55),
-    );
   }
 
   void _apple(Canvas canvas, double k, Offset cell) {
     final c = Offset(cell.dx * k, cell.dy * k);
     final pulse = 1 + 0.12 * math.sin(scene.clock * 6 + cell.dx * 1.7);
+    // A soft halo from two stacked, faint discs instead of a blur.
     canvas.drawCircle(
       c,
       0.62 * k * pulse,
-      Paint()
-        ..color = FunzyColors.gold.withValues(alpha: 0.4)
-        ..maskFilter = MaskFilter.blur(BlurStyle.normal, 0.3 * k),
+      _fill..color = FunzyColors.gold.withValues(alpha: 0.14),
     );
     canvas.drawCircle(
       c,
-      0.32 * k * pulse,
-      Paint()
-        ..shader = ui.Gradient.radial(
-          c.translate(-0.08 * k, -0.1 * k),
-          0.4 * k,
-          [Colors.white, FunzyColors.gold],
-          const [0, 0.8],
-        ),
+      0.46 * k * pulse,
+      _fill..color = FunzyColors.gold.withValues(alpha: 0.22),
+    );
+    canvas.drawCircle(c, 0.32 * k * pulse, _fill..color = FunzyColors.gold);
+    canvas.drawCircle(
+      c.translate(-0.09 * k, -0.1 * k),
+      0.11 * k * pulse,
+      _fill..color = Colors.white.withValues(alpha: 0.85),
     );
   }
 
   void _snake(Canvas canvas, double k, SnakeShape s, double alpha) {
     if (s.points.length < 2 || alpha <= 0) return;
-    final path = Path()..moveTo(s.points.first.dx * k, s.points.first.dy * k);
-    for (final p in s.points.skip(1)) {
-      path.lineTo(p.dx * k, p.dy * k);
+    // A snake has a point per cell, but only its corners matter for the
+    // shape: keeping straight runs as one segment makes the stroked outline
+    // (which the GPU path has to build every frame) several times cheaper.
+    final pts = s.points;
+    final path = Path()..moveTo(pts.first.dx * k, pts.first.dy * k);
+    for (var i = 1; i < pts.length - 1; i++) {
+      final a = pts[i] - pts[i - 1], b = pts[i + 1] - pts[i];
+      final straight =
+          (a.dx * b.dy - a.dy * b.dx).abs() < 1e-6 &&
+          a.dx * b.dx + a.dy * b.dy > 0;
+      if (!straight) path.lineTo(pts[i].dx * k, pts[i].dy * k);
     }
+    path.lineTo(pts.last.dx * k, pts.last.dy * k);
     final w = 0.76 * k;
-    Paint stroke(double width, Color color) => Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = width
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round
-      ..color = color;
+    void stroke(double width, Color color) {
+      canvas.drawPath(
+        path,
+        _line
+          ..strokeWidth = width
+          ..color = color,
+      );
+    }
 
-    canvas.drawPath(
-      path,
-      stroke(w * 1.5, s.color.withValues(alpha: 0.32 * alpha))
-        ..maskFilter = MaskFilter.blur(BlurStyle.normal, w * 0.45),
-    );
-    canvas.drawPath(path, stroke(w, s.color.withValues(alpha: alpha)));
-    canvas.drawPath(
-      path,
-      stroke(
-        w * 0.3,
-        Color.lerp(s.color, Colors.white, 0.5)!.withValues(alpha: 0.5 * alpha),
-      ),
+    // Glow, body and a highlight down the middle.
+    stroke(w * 1.55, s.color.withValues(alpha: 0.2 * alpha));
+    stroke(w, s.color.withValues(alpha: alpha));
+    stroke(
+      w * 0.3,
+      Color.lerp(s.color, Colors.white, 0.5)!.withValues(alpha: 0.5 * alpha),
     );
 
     // Head with eyes looking where it is going.
@@ -175,7 +208,7 @@ class SnakePainter extends CustomPainter {
     canvas.drawCircle(
       head,
       w * 0.62,
-      Paint()
+      _fill
         ..color = Color.lerp(
           s.color,
           Colors.white,
@@ -186,8 +219,7 @@ class SnakePainter extends CustomPainter {
       canvas.drawCircle(
         head,
         w * 0.62,
-        Paint()
-          ..style = PaintingStyle.stroke
+        _line
           ..strokeWidth = math.max(1.5, w * 0.12)
           ..color = Colors.white.withValues(alpha: 0.9 * alpha),
       );
@@ -199,29 +231,33 @@ class SnakePainter extends CustomPainter {
       canvas.drawCircle(
         eye,
         w * 0.17,
-        Paint()..color = Colors.white.withValues(alpha: alpha),
+        _fill..color = Colors.white.withValues(alpha: alpha),
       );
       canvas.drawCircle(
         eye + s.heading * (w * 0.05),
         w * 0.08,
-        Paint()..color = const Color(0xFF0E0E10).withValues(alpha: alpha),
+        _fill..color = const Color(0xFF0E0E10).withValues(alpha: alpha),
       );
     }
   }
 
   void _youTag(Canvas canvas, double k, Offset head) {
-    final tp = TextPainter(
-      text: TextSpan(
-        text: 'YOU',
-        style: TextStyle(
-          color: Colors.white,
-          fontSize: 0.8 * k,
-          fontWeight: FontWeight.w900,
-          letterSpacing: 0.08 * k,
+    // Laid out once per cell size; only the position changes per frame.
+    var tp = _tag;
+    if (tp == null || tp.text!.style!.fontSize != 0.8 * k) {
+      tp = _tag = TextPainter(
+        text: TextSpan(
+          text: 'YOU',
+          style: TextStyle(
+            color: Colors.white,
+            fontSize: 0.8 * k,
+            fontWeight: FontWeight.w900,
+            letterSpacing: 0.08 * k,
+          ),
         ),
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout();
+        textDirection: TextDirection.ltr,
+      )..layout();
+    }
     // Above the head, or below it when the head is up against the top wall.
     final y = head.dy < 2.2 * k
         ? head.dy + 0.9 * k
@@ -236,13 +272,14 @@ class SnakePainter extends CustomPainter {
   void _burst(Canvas canvas, double k, SnakeBurst b) {
     final u = (b.age / snakeGhostSeconds).clamp(0.0, 1.0);
     final centre = Offset(b.x * k, b.y * k);
+    _fill.color = b.color.withValues(alpha: 1 - u);
     for (var i = 0; i < 14; i++) {
       final angle = i / 14 * 2 * math.pi + (i.isOdd ? 0.2 : 0);
       final reach = (0.9 + (i % 3) * 0.55) * k * math.sqrt(u);
       canvas.drawCircle(
         centre + Offset(math.cos(angle), math.sin(angle)) * reach,
         0.2 * k * (1 - u * 0.7),
-        Paint()..color = b.color.withValues(alpha: 1 - u),
+        _fill,
       );
     }
   }

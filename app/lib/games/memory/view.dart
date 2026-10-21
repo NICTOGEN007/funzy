@@ -3,7 +3,6 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:funzy_core/funzy_core.dart';
-import 'package:funzy_games/funzy_games.dart';
 
 import '../../audio/sfx.dart';
 import '../../ui/theme.dart';
@@ -24,6 +23,12 @@ const memoryFaces = <(IconData, Color)>[
   (Icons.ac_unit_rounded, Color(0xFF3AA8FF)),
   (Icons.diamond_rounded, Color(0xFF1FC8A0)),
   (Icons.emoji_nature_rounded, Color(0xFF58C322)),
+  (Icons.local_pizza_rounded, Color(0xFFE8A33D)),
+  (Icons.sunny, Color(0xFFFF9F1C)),
+  (Icons.directions_car_rounded, Color(0xFFE63946)),
+  (Icons.anchor_rounded, Color(0xFF3D5A80)),
+  (Icons.beach_access_rounded, Color(0xFF2EC4B6)),
+  (Icons.extension_rounded, Color(0xFF9B5DE5)),
 ];
 
 const _cardBack = Color(0xFF7C4DFF);
@@ -39,6 +44,9 @@ class MemoryView extends StatelessWidget {
     int total(Map<String, dynamic> m) =>
         (m['scores'] as Map).values.fold<int>(0, (a, b) => a + (b as int));
     if (s['flips'] != prev['flips']) sfx.play(Sfx.select);
+    if (prev['phase'] == 'preview' && s['phase'] == 'play') {
+      sfx.play(Sfx.whoosh, volume: 0.6); // the cards turn down
+    }
     if (total(s) > total(prev)) {
       Future<void>.delayed(
         const Duration(milliseconds: 250),
@@ -76,6 +84,8 @@ class MemoryView extends StatelessWidget {
       final matched = (s['matched'] as List).cast<bool>();
       final peeking = s['peeking'] == true;
       final myTurn = turn == session.localPlayerId;
+      final cols = s['cols'] as int, rows = s['rows'] as int;
+      final previewing = s['phase'] == 'preview';
 
       return Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -99,15 +109,11 @@ class MemoryView extends StatelessWidget {
             Expanded(
               child: LayoutBuilder(
                 builder: (context, box) {
-                  const gap = 8.0;
+                  final gap = cols > 4 ? 6.0 : 8.0;
                   const ratio = 0.78; // card width / height
-                  var w =
-                      (box.maxWidth - gap * (MemoryBoard.cols - 1)) /
-                      MemoryBoard.cols;
+                  var w = (box.maxWidth - gap * (cols - 1)) / cols;
                   var h = w / ratio;
-                  final maxH =
-                      (box.maxHeight - 16 - gap * (MemoryBoard.rows - 1)) /
-                      MemoryBoard.rows;
+                  final maxH = (box.maxHeight - 16 - gap * (rows - 1)) / rows;
                   if (h > maxH) {
                     h = maxH;
                     w = h * ratio;
@@ -116,29 +122,28 @@ class MemoryView extends StatelessWidget {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        for (var r = 0; r < MemoryBoard.rows; r++) ...[
-                          if (r > 0) const SizedBox(height: gap),
+                        for (var r = 0; r < rows; r++) ...[
+                          if (r > 0) SizedBox(height: gap),
                           Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              for (var c = 0; c < MemoryBoard.cols; c++) ...[
-                                if (c > 0) const SizedBox(width: gap),
-                                _MemoryCard(
-                                  key: ValueKey(
-                                    'card-${r * MemoryBoard.cols + c}',
-                                  ),
+                              for (var c = 0; c < cols; c++) ...[
+                                if (c > 0) SizedBox(width: gap),
+                                MemoryCardTile(
+                                  key: ValueKey('card-${r * cols + c}'),
                                   width: w,
                                   height: h,
-                                  face: cards[r * MemoryBoard.cols + c],
-                                  matched: matched[r * MemoryBoard.cols + c],
+                                  face: cards[r * cols + c],
+                                  matched: matched[r * cols + c],
                                   onTap:
                                       myTurn &&
                                           !peeking &&
-                                          cards[r * MemoryBoard.cols + c] < 0
+                                          !previewing &&
+                                          cards[r * cols + c] < 0
                                       ? () {
                                           HapticFeedback.selectionClick();
                                           session.sendAction({
-                                            'card': r * MemoryBoard.cols + c,
+                                            'card': r * cols + c,
                                           });
                                         }
                                       : null,
@@ -158,6 +163,8 @@ class MemoryView extends StatelessWidget {
               child: Text(
                 turn == null
                     ? ''
+                    : previewing
+                    ? 'Memorise the cards!'
                     : peeking
                     ? 'No match...'
                     : myTurn
@@ -177,8 +184,11 @@ class MemoryView extends StatelessWidget {
   );
 }
 
-class _MemoryCard extends StatelessWidget {
-  const _MemoryCard({
+/// One card. When it turns face down the host stops sending its picture, so
+/// the card remembers the last one it was shown: the flip back needs to keep
+/// drawing it until the card has turned past edge-on.
+class MemoryCardTile extends StatefulWidget {
+  const MemoryCardTile({
     super.key,
     required this.width,
     required this.height,
@@ -190,15 +200,25 @@ class _MemoryCard extends StatelessWidget {
   final double width;
   final double height;
 
-  /// Symbol 0..11, or -1 while face down.
+  /// Symbol 0..17, or -1 while face down.
   final int face;
   final bool matched;
   final VoidCallback? onTap;
 
   @override
+  State<MemoryCardTile> createState() => _MemoryCardTileState();
+}
+
+class _MemoryCardTileState extends State<MemoryCardTile> {
+  int _lastFace = -1;
+
+  @override
   Widget build(BuildContext context) {
+    // The picture last shown, never a made-up one (that was a heart).
+    if (widget.face >= 0) _lastFace = widget.face;
+    final width = widget.width;
     final radius = BorderRadius.circular(width * 0.22);
-    final up = face >= 0;
+    final up = widget.face >= 0;
     final instant = MediaQuery.disableAnimationsOf(context);
 
     Widget back() => Container(
@@ -218,17 +238,18 @@ class _MemoryCard extends StatelessWidget {
     );
 
     Widget front() {
-      final (icon, color) = memoryFaces[face.clamp(0, memoryFaces.length - 1)];
+      // A card that has never been face up has nothing to draw yet.
+      final face = _lastFace;
       return Container(
         decoration: BoxDecoration(
           borderRadius: radius,
           color: Colors.white,
           border: Border.all(
-            color: matched ? FunzyColors.primary : Colors.transparent,
+            color: widget.matched ? FunzyColors.primary : Colors.transparent,
             width: 3,
           ),
           boxShadow: [
-            if (matched)
+            if (widget.matched)
               BoxShadow(
                 color: FunzyColors.primary.withValues(alpha: 0.5),
                 blurRadius: 12,
@@ -236,15 +257,21 @@ class _MemoryCard extends StatelessWidget {
           ],
         ),
         alignment: Alignment.center,
-        child: Icon(icon, color: color, size: width * 0.62),
+        child: face < 0
+            ? null
+            : Icon(
+                memoryFaces[face % memoryFaces.length].$1,
+                color: memoryFaces[face % memoryFaces.length].$2,
+                size: width * 0.62,
+              ),
       );
     }
 
     return GestureDetector(
-      onTap: onTap,
+      onTap: widget.onTap,
       child: SizedBox(
         width: width,
-        height: height,
+        height: widget.height,
         child: TweenAnimationBuilder<double>(
           tween: Tween(end: up ? 1 : 0),
           duration: instant ? Duration.zero : const Duration(milliseconds: 280),

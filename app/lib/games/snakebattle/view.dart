@@ -54,6 +54,7 @@ class _SnakeBattleViewState extends State<SnakeBattleView>
   String _lastPhase = '';
   int _lastBeep = -1;
   double _goUntil = -1;
+  bool _goShown = false;
   bool _celebrate = false;
 
   // Swipe steering: a drag longer than a fraction of a cell turns the snake,
@@ -72,8 +73,12 @@ class _SnakeBattleViewState extends State<SnakeBattleView>
     final first = widget.session.latestState;
     if (first != null) _onState(first);
     _sub = widget.session.states.listen((s) {
+      final before = _uiKey;
       _onState(s);
-      if (mounted) setState(() {});
+      // Snapshots come 20 times a second but the widgets (scoreboard, clock,
+      // banners) change about once a second: don't rebuild them for nothing.
+      // The snakes themselves are drawn straight from the frame loop.
+      if (mounted && _uiKey != before) setState(() {});
     });
   }
 
@@ -158,6 +163,7 @@ class _SnakeBattleViewState extends State<SnakeBattleView>
     if (_lastPhase == 'countdown' && phase == 'play') {
       _sfx.play(Sfx.go);
       _goUntil = _now + 0.7;
+      _goShown = true;
     }
     if (phase == 'end' && _lastPhase != 'end' && _lastPhase.isNotEmpty) {
       if (s['roundWinner'] == _me) _sfx.play(Sfx.turn);
@@ -171,6 +177,22 @@ class _SnakeBattleViewState extends State<SnakeBattleView>
     _lastPhase = phase;
   }
 
+  /// Everything the widgets around the arena show. Equal keys mean a rebuild
+  /// would draw exactly what is already on screen.
+  String get _uiKey {
+    if (_state.isEmpty) return '';
+    return [
+      _state['phase'],
+      _state['round'],
+      (_state['clock'] as num).ceil(),
+      (_state['left'] as num).ceil(),
+      _state['roundWinner'],
+      _celebrate,
+      for (final s in _snakes)
+        '${s['id']}:${s['a']}:${s['w']}:${(s['c'] as List).length}',
+    ].join('|');
+  }
+
   // ---- frame loop --------------------------------------------------------
 
   void _frame(Duration elapsed) {
@@ -178,6 +200,10 @@ class _SnakeBattleViewState extends State<SnakeBattleView>
     final dt = math.min(0.05, now - _now);
     _now = now;
     if (_state.isEmpty) return;
+    if (_goShown && _now >= _goUntil) {
+      _goShown = false;
+      if (mounted) setState(() {}); // take the GO! banner down
+    }
 
     final phase = _state['phase'] as String;
     final step = (_state['step'] as num).toDouble();
@@ -337,6 +363,14 @@ class _SnakeBattleViewState extends State<SnakeBattleView>
                             height: h,
                             child: Stack(
                               children: [
+                                // The floor never changes: its own layer, drawn once.
+                                const Positioned.fill(
+                                  child: RepaintBoundary(
+                                    child: CustomPaint(
+                                      painter: SnakeBoardPainter(),
+                                    ),
+                                  ),
+                                ),
                                 Positioned.fill(
                                   child: RepaintBoundary(
                                     child: CustomPaint(

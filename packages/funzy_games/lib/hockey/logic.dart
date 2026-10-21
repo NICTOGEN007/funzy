@@ -31,6 +31,8 @@ const _countdownServe = 1.0;
 const _goalPause = 1.6;
 const _stuckSeconds = 6.0;
 const _stuckSpeed = 0.04;
+const _bumpSpeed = 1.0; // slower than this isn't worth a sound
+const _bumpGap = 0.15; // seconds between bumps of one mallet
 
 class _Mallet {
   _Mallet(this.id, this.seat, this.team, this.defender);
@@ -40,6 +42,8 @@ class _Mallet {
   final bool defender;
   double x = 0, y = 0, vx = 0, vy = 0;
   double tx = 0, ty = 0; // where the player's finger is, in table coordinates
+  bool atLimit = false; // pressed against the edge of its zone
+  double lastBump = -1;
 }
 
 typedef _Zone = ({double x0, double x1, double y0, double y1});
@@ -80,7 +84,15 @@ class HockeyLogic extends GameLogic {
   double _still = 0;
   double _lastHit = -1;
   int _eventSeq = 0;
-  final _events = <({int i, double at, String kind, double power, int team})>[];
+  final _events = <({
+    int i,
+    double at,
+    String kind,
+    double power,
+    int team,
+    double x,
+    double y
+  })>[];
   GameResult? _result;
 
   bool get doubles => seats.doubles;
@@ -218,6 +230,7 @@ class HockeyLogic extends GameLogic {
     final dist = sqrt(dx * dx + dy * dy);
     final reach = HockeyTable.malletSpeed * h;
     final ox = m.x, oy = m.y;
+    final before = sqrt(m.vx * m.vx + m.vy * m.vy);
     if (dist <= reach) {
       m.x = m.tx;
       m.y = m.ty;
@@ -227,6 +240,23 @@ class HockeyLogic extends GameLogic {
     }
     m.vx = (m.x - ox) / h;
     m.vy = (m.y - oy) / h;
+
+    // Slamming into the edge of its zone is worth a thud (once per arrival).
+    final z = _zone(m);
+    const eps = 1e-6;
+    final atLimit = m.x <= z.x0 + eps ||
+        m.x >= z.x1 - eps ||
+        m.y <= z.y0 + eps ||
+        m.y >= z.y1 - eps;
+    if (atLimit &&
+        !m.atLimit &&
+        before > _bumpSpeed &&
+        _time - m.lastBump > _bumpGap) {
+      m.lastBump = _time;
+      _event(
+          'bump', min(1, before / HockeyTable.malletSpeed), m.team, m.x, m.y);
+    }
+    m.atLimit = atLimit;
   }
 
   /// Teammates share space in doubles but can't overlap.
@@ -238,14 +268,22 @@ class HockeyLogic extends GameLogic {
         if (a.team != b.team) continue;
         var dx = b.x - a.x, dy = b.y - a.y;
         var d = sqrt(dx * dx + dy * dy);
-        final min = 2 * _mr;
-        if (d >= min) continue;
+        final touch = 2 * _mr;
+        if (d >= touch) continue;
         if (d < 1e-9) {
           dx = 0;
           dy = a.team == 0 ? -1 : 1;
           d = 1;
         }
-        final push = (min - d) / 2 / d;
+        final closing = -((b.vx - a.vx) * dx + (b.vy - a.vy) * dy) / d;
+        if (closing > _bumpSpeed &&
+            _time - a.lastBump > _bumpGap &&
+            _time - b.lastBump > _bumpGap) {
+          a.lastBump = b.lastBump = _time;
+          _event('bump', min(1, closing / (2 * HockeyTable.malletSpeed)),
+              a.team, (a.x + b.x) / 2, (a.y + b.y) / 2);
+        }
+        final push = (touch - d) / 2 / d;
         a.x -= dx * push;
         a.y -= dy * push;
         b.x += dx * push;
@@ -328,7 +366,7 @@ class HockeyLogic extends GameLogic {
           if (vn < 0) {
             _pvx -= (1 + _wallBounce) * vn * nx;
             _pvy -= (1 + _wallBounce) * vn * ny;
-            _event('wall', -vn / _maxPuckSpeed, -1);
+            _event('post', -vn / _maxPuckSpeed, -1, px, py);
           }
         }
       }
@@ -336,12 +374,12 @@ class HockeyLogic extends GameLogic {
   }
 
   void _bounceX() {
-    _event('wall', _pvx.abs() / _maxPuckSpeed, -1);
+    _event('wall', _pvx.abs() / _maxPuckSpeed, -1, _px < 0.5 ? 0 : 1, _py);
     _pvx = -_pvx * _wallBounce;
   }
 
   void _bounceY() {
-    _event('wall', _pvy.abs() / _maxPuckSpeed, -1);
+    _event('wall', _pvy.abs() / _maxPuckSpeed, -1, _px, _py < _h / 2 ? 0 : _h);
     _pvy = -_pvy * _wallBounce;
   }
 
@@ -364,7 +402,8 @@ class HockeyLogic extends GameLogic {
     _pvx += j * nx;
     _pvy += j * ny;
     if (_time - _lastHit > 0.08) {
-      _event('hit', min(1, -vn / _maxPuckSpeed), m.team);
+      _event('hit', min(1, -vn / _maxPuckSpeed), m.team, m.x + nx * _mr,
+          m.y + ny * _mr);
     }
     _lastHit = _time;
   }
@@ -383,7 +422,7 @@ class HockeyLogic extends GameLogic {
 
   void _scored(int team) {
     score[team]++;
-    _event('goal', 1, team);
+    _event('goal', 1, team, _px.clamp(0.0, 1.0), team == 0 ? 0 : _h);
     _servingTeam = 1 - team;
     _pvx = _pvy = 0;
     if (score[team] >= target) {
@@ -403,9 +442,20 @@ class HockeyLogic extends GameLogic {
     ], reason: reason);
   }
 
-  void _event(String kind, double power, int team) {
-    _events
-        .add((i: ++_eventSeq, at: _time, kind: kind, power: power, team: team));
+  /// Records something the screens should react to (a sound, a spark). [x, y]
+  /// is where it happened, in table coordinates. Kinds: `hit` (puck on
+  /// mallet), `wall` (puck on a rail), `post` (puck on a goal post), `bump`
+  /// (a mallet hitting its limit or a team-mate) and `goal`.
+  void _event(String kind, double power, int team, double x, double y) {
+    _events.add((
+      i: ++_eventSeq,
+      at: _time,
+      kind: kind,
+      power: power,
+      team: team,
+      x: x,
+      y: y
+    ));
   }
 
   // ---- state -------------------------------------------------------------
@@ -454,7 +504,14 @@ class HockeyLogic extends GameLogic {
       ],
       'events': [
         for (final e in _events)
-          {'i': e.i, 'k': e.kind, 'v': _r(e.power), 'team': e.team}
+          {
+            'i': e.i,
+            'k': e.kind,
+            'v': _r(e.power),
+            'team': e.team,
+            'x': fx(e.x),
+            'y': fy(e.y),
+          }
       ],
     };
   }

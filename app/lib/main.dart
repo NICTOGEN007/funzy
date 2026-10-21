@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'audio/sfx.dart';
 import 'lobby/home_screen.dart';
+import 'ui/phone_frame.dart';
 import 'ui/theme.dart';
 
 void main() {
@@ -19,16 +20,7 @@ class FunzyApp extends StatelessWidget {
       title: 'Funzy',
       debugShowCheckedModeBanner: false,
       theme: funzyTheme(),
-      // Keep the phone layout on wide desktop windows instead of stretching it.
-      builder: (context, child) => ColoredBox(
-        color: FunzyColors.bg,
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 560),
-            child: child,
-          ),
-        ),
-      ),
+      builder: (context, child) => PhoneFrame(child: child),
       home: const HomeScreen(),
     );
   }

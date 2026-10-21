@@ -70,8 +70,10 @@ abstract final class LudoBoard {
   /// Where a token is drawn: yard (rel -1), ring, home column, or the centre.
   static (double, double) cellOf(int seat, int token, int rel) {
     if (rel < 0) {
+      // The yard cells sit on the grid; the pad they stand in is 4x4 cells
+      // starting one cell in, so shift half a cell to centre them in it.
       final (x, y) = yards[seat][token];
-      return (x.toDouble(), y.toDouble());
+      return (x - 0.5, y - 0.5);
     }
     if (rel < homeColumnStart) {
       final (x, y) = ring[ringIndex(seat, rel)];
@@ -81,8 +83,8 @@ abstract final class LudoBoard {
       final (x, y) = homeColumns[seat][rel - homeColumnStart];
       return (x.toDouble(), y.toDouble());
     }
-    // Home: a corner of the centre square each, so four fit.
-    const spots = [(6.5, 6.5), (7.5, 6.5), (7.5, 7.5), (6.5, 7.5)];
+    // Home: the middle of the seat's own triangle in the centre square.
+    const spots = [(6.0, 7.0), (7.0, 6.0), (8.0, 7.0), (7.0, 8.0)];
     return spots[seat];
   }
 }

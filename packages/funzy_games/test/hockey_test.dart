@@ -69,6 +69,105 @@ void main() {
     expect(def.syncMode, SyncMode.realtime);
   });
 
+  group('collision events (sparks and sounds on the screens)', () {
+    List<Map> events(HockeyLogic g, String id, String kind) =>
+        (g.stateFor(id)['events'] as List)
+            .cast<Map>()
+            .where((e) => e['k'] == kind)
+            .toList();
+
+    test('a rail hit says where: the side rail, at the puck\'s height', () {
+      final g = _playing(2);
+      g.launchPuck(0.3, 0.9, vx: -2, vy: 0);
+      _run(g, 0.3);
+      final e = events(g, 'p1', 'wall');
+      expect(e, hasLength(1));
+      expect(e.single['x'], closeTo(0, 0.001));
+      expect(e.single['y'], closeTo(0.9, 0.05));
+      expect(e.single['v'], greaterThan(0.1));
+      // Team 1 sees the table turned round: the same hit is on the right.
+      final other = events(g, 'p2', 'wall').single;
+      expect(other['x'], closeTo(1, 0.001));
+      expect(other['y'], closeTo(_h - e.single['y'], 0.001));
+    });
+
+    test('an end rail hit is on the end line', () {
+      final g = _playing(2);
+      g.launchPuck(0.15, 0.3, vx: 0, vy: -2);
+      _run(g, 0.3);
+      final e = events(g, 'p1', 'wall').single;
+      expect(e['x'], closeTo(0.15, 0.05));
+      expect(e['y'], closeTo(0, 0.001));
+    });
+
+    test('a goal post is its own kind of hit, at the post', () {
+      final g = _playing(2);
+      // Just inside the left post of the top goal, heading straight at it.
+      g.launchPuck(0.32, 0.25, vx: 0, vy: -2.5);
+      _run(g, 0.3);
+      expect(events(g, 'p1', 'wall'), isEmpty);
+      final e = events(g, 'p1', 'post').single;
+      expect(e['x'], closeTo(0.31, 0.001));
+      expect(e['y'], closeTo(0, 0.001));
+    });
+
+    test('a mallet hit is on the mallet\'s rim, tagged with its team', () {
+      final g = _playing(2);
+      // Team 0's mallet starts at (0.5, h - 0.25); drop the puck on it.
+      g.launchPuck(0.5, _h - 0.65, vx: 0, vy: 1.5);
+      _run(g, 0.5);
+      final e = events(g, 'p1', 'hit').first;
+      expect(e['team'], 0);
+      expect(e['x'], closeTo(0.5, 0.03));
+      expect(e['y'], closeTo(_h - 0.25 - 0.065, 0.03));
+    });
+
+    test('a goal says which end, in each player\'s own view', () {
+      final g = _playing(2);
+      g.launchPuck(0.38, 0.3, vx: 0, vy: -3); // past the mallet in the middle
+      _run(g, 0.5);
+      final mine = events(g, 'p1', 'goal').single;
+      expect(mine['team'], 0);
+      expect(mine['x'], closeTo(0.38, 0.02));
+      expect(mine['y'], closeTo(0, 0.001));
+      final theirs = events(g, 'p2', 'goal').single;
+      expect(theirs['x'], closeTo(0.62, 0.02));
+      expect(theirs['y'], closeTo(_h, 0.001));
+    });
+
+    test('slamming a mallet into the edge of its area gives one bump', () {
+      final g = _playing(2);
+      _move(g, 'p1', 0.0, _h - 0.25); // far left: the mallet hits its limit
+      _run(g, 0.6);
+      final bumps = events(g, 'p1', 'bump');
+      expect(bumps, hasLength(1));
+      expect(bumps.single['team'], 0);
+      expect(bumps.single['v'], greaterThan(0.5));
+      expect(bumps.single['x'], closeTo(0.065, 0.01));
+      // Still pressed against the edge: no repeats.
+      _run(g, 0.5);
+      expect(events(g, 'p1', 'bump'), hasLength(1));
+    });
+
+    test('a mallet at rest makes no sound', () {
+      final g = _playing(2);
+      _run(g, 2);
+      expect(events(g, 'p1', 'bump'), isEmpty);
+    });
+
+    test('team-mates colliding in doubles bump each other', () {
+      final g = _playing(4);
+      // p1 (defender) and p2 (attacker) both head for the same spot where
+      // their zones overlap.
+      _move(g, 'p1', 0.5, _h * 0.75);
+      _move(g, 'p2', 0.5, _h * 0.75);
+      _run(g, 1.0);
+      final bumps = events(g, 'p1', 'bump');
+      expect(bumps, isNotEmpty);
+      expect(bumps.first['team'], 0);
+    });
+  });
+
   group('rules', () {
     test('starts with a countdown, then play', () {
       final g = _game(2);

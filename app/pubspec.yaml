@@ -41,8 +41,11 @@ dependencies:
   funzy_games:
     path: ../packages/funzy_games
   flutter_soloud: ^5.2.1
+  path_provider: ^2.1.5
 
 dev_dependencies:
+  funzy_relay:
+    path: ../packages/funzy_relay
   flutter_test:
     sdk: flutter
 

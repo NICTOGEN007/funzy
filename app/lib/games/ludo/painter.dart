@@ -19,7 +19,8 @@ const _ink = Color(0xFF2B1850);
 /// while it hops from one square to the next).
 Offset ludoTokenPosition(int seat, int token, double rel, double cell) {
   final base = rel.floorToDouble();
-  final frac = rel - base;
+  // Ease each step so a token settles on a square before leaving the next.
+  final frac = Curves.easeInOut.transform(rel - base);
   final (ax, ay) = LudoBoard.cellOf(seat, token, base.toInt());
   var x = ax, y = ay;
   if (frac > 0) {
@@ -27,11 +28,7 @@ Offset ludoTokenPosition(int seat, int token, double rel, double cell) {
     x = ax + (bx - ax) * frac;
     y = ay + (by - ay) * frac;
   }
-  // Home squares are already in half-cell units; everything else is a cell.
-  final isHome = rel >= LudoBoard.home;
-  return isHome
-      ? Offset(x * cell + cell * 0.5, y * cell + cell * 0.5)
-      : Offset((x + 0.5) * cell, (y + 0.5) * cell);
+  return Offset((x + 0.5) * cell, (y + 0.5) * cell);
 }
 
 class LudoPainter extends CustomPainter {
@@ -197,16 +194,24 @@ class LudoPainter extends CustomPainter {
       final n = stackSize[key]!;
       final k = seen.update(key, (v) => v + 1, ifAbsent: () => 0);
       var at = pos;
+      final atHome = rel >= LudoBoard.home;
       if (n > 1) {
         final a = 2 * math.pi * k / n + 0.6;
-        at = pos + Offset(math.cos(a), math.sin(a)) * cell * 0.17;
+        at =
+            pos +
+            Offset(math.cos(a), math.sin(a)) * cell * (atHome ? 0.3 : 0.17);
       }
       final frac = rel - rel.floorToDouble();
       final hop = frac == 0 ? 0.0 : math.sin(frac * math.pi) * cell * 0.3;
       _token(
         canvas,
         at.translate(0, -hop),
-        cell * (n > 1 ? 0.3 : 0.36),
+        cell *
+            (atHome
+                ? 0.24
+                : n > 1
+                ? 0.3
+                : 0.36),
         ludoColor(s),
         shadowLift: hop,
         movable: movable.contains((s, t)),

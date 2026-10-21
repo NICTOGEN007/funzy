@@ -24,6 +24,52 @@ class HockeyMallet {
 /// Everything the painter needs for one frame, in the viewer's table
 /// coordinates (own goal at the bottom). The view updates it every frame
 /// and the painter repaints off it without rebuilding any widgets.
+/// A spark thrown off a collision, in table coordinates.
+class HockeySpark {
+  HockeySpark(
+    this.x,
+    this.y,
+    this.vx,
+    this.vy,
+    this.color,
+    this.size,
+    this.life,
+  );
+  double x, y, vx, vy;
+  final Color color;
+  final double size; // table widths
+  final double life; // seconds
+  double age = 0;
+}
+
+/// A shockwave ring spreading from a collision.
+class HockeyRing {
+  HockeyRing(
+    this.x,
+    this.y,
+    this.color,
+    this.reach,
+    this.life, {
+    this.delay = 0,
+  });
+  final double x, y;
+  final Color color;
+  final double reach; // table widths at the end
+  final double life;
+  double delay; // seconds before it starts (for a ripple of rings)
+  double age = 0;
+}
+
+/// A rail lighting up where the puck touched it.
+class HockeyRailFlash {
+  HockeyRailFlash(this.x, this.y, this.color, this.power);
+  final double x, y;
+  final Color color;
+  final double power;
+  double age = 0;
+  static const life = 0.4;
+}
+
 class HockeyScene extends ChangeNotifier {
   bool doubles = false;
   int myTeam = 0;
@@ -35,6 +81,17 @@ class HockeyScene extends ChangeNotifier {
   final trail = <Offset>[];
   List<HockeyMallet> mallets = const [];
   List<int> score = const [0, 0];
+
+  // Collision effects, all in table coordinates and driven by the view.
+  final sparks = <HockeySpark>[];
+  final rings = <HockeyRing>[];
+  final railFlashes = <HockeyRailFlash>[];
+
+  /// The puck flares for a moment after being hit: 1 then fading to 0.
+  double puckFlash = 0;
+
+  /// Screen shake, in table widths, applied to the whole table.
+  double shakeX = 0, shakeY = 0;
 
   /// Goal flash: 1 right after a goal, fading to 0.
   double flash = 0;
@@ -60,6 +117,8 @@ class HockeyPainter extends CustomPainter {
     final mine = hockeyTeamColor(scene.myTeam);
     final theirs = hockeyTeamColor(1 - scene.myTeam);
     Offset at(double x, double y) => Offset(x * s, y * s);
+    canvas.save();
+    canvas.translate(scene.shakeX * s, scene.shakeY * s);
 
     // Surface.
     final table = RRect.fromRectAndRadius(
@@ -159,13 +218,26 @@ class HockeyPainter extends CustomPainter {
     }
     if (scene.puckVisible) {
       final c = at(scene.puckX, scene.puckY);
+      // A soft halo from stacked faint discs (no blur filter: this runs every
+      // frame on phones).
       canvas.drawCircle(
         c,
-        pr * 1.9,
-        Paint()
-          ..color = Colors.white.withValues(alpha: 0.28)
-          ..maskFilter = MaskFilter.blur(BlurStyle.normal, pr * 0.9),
+        pr * 2.3,
+        Paint()..color = Colors.white.withValues(alpha: 0.08),
       );
+      canvas.drawCircle(
+        c,
+        pr * 1.7,
+        Paint()..color = Colors.white.withValues(alpha: 0.14),
+      );
+      if (scene.puckFlash > 0) {
+        final f = scene.puckFlash;
+        canvas.drawCircle(
+          c,
+          pr * (1.6 + 1.8 * (1 - f)),
+          Paint()..color = Colors.white.withValues(alpha: 0.35 * f),
+        );
+      }
       canvas.drawCircle(c, pr, Paint()..color = const Color(0xFF15151A));
       canvas.drawCircle(
         c,
@@ -180,6 +252,71 @@ class HockeyPainter extends CustomPainter {
     final mr = HockeyTable.malletRadius(doubles) * s;
     for (final m in scene.mallets) {
       _mallet(canvas, at(m.x, m.y), mr, hockeyTeamColor(m.team), m.mine);
+    }
+    _effects(canvas, s);
+    canvas.restore();
+  }
+
+  /// Rail flashes, shockwave rings and sparks, over everything else.
+  void _effects(Canvas canvas, double s) {
+    for (final f in scene.railFlashes) {
+      final u = f.age / HockeyRailFlash.life;
+      if (u >= 1) continue;
+      final fade = (1 - u) * (1 - u);
+      // Along the rail the puck touched: vertical for the sides, else across.
+      final vertical = f.x < 0.01 || f.x > 0.99;
+      final reach = 0.12 + 0.12 * f.power;
+      final a = vertical
+          ? Offset(f.x * s, (f.y - reach) * s)
+          : Offset((f.x - reach) * s, f.y * s);
+      final b = vertical
+          ? Offset(f.x * s, (f.y + reach) * s)
+          : Offset((f.x + reach) * s, f.y * s);
+      canvas.drawLine(
+        a,
+        b,
+        Paint()
+          ..strokeCap = StrokeCap.round
+          ..strokeWidth = 0.034 * s
+          ..color = f.color.withValues(alpha: 0.22 * fade),
+      );
+      canvas.drawLine(
+        a,
+        b,
+        Paint()
+          ..strokeCap = StrokeCap.round
+          ..strokeWidth = 0.013 * s
+          ..color = Colors.white.withValues(alpha: 0.9 * fade),
+      );
+    }
+    for (final r in scene.rings) {
+      final u = (r.age - r.delay) / r.life;
+      if (u <= 0 || u >= 1) continue;
+      final eased = 1 - (1 - u) * (1 - u);
+      canvas.drawCircle(
+        Offset(r.x * s, r.y * s),
+        r.reach * s * eased,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 0.014 * s * (1 - u) + 1
+          ..color = r.color.withValues(alpha: 0.9 * (1 - u)),
+      );
+    }
+    // Sparks are short bright streaks along their direction of travel.
+    final streak = Paint()
+      ..strokeCap = StrokeCap.round
+      ..blendMode = BlendMode.plus;
+    for (final p in scene.sparks) {
+      final u = p.age / p.life;
+      if (u >= 1) continue;
+      final tail = Offset(p.vx, p.vy) * 0.022;
+      canvas.drawLine(
+        Offset(p.x * s, p.y * s),
+        Offset((p.x - tail.dx) * s, (p.y - tail.dy) * s),
+        streak
+          ..strokeWidth = p.size * s * (1 - 0.6 * u)
+          ..color = p.color.withValues(alpha: 1 - u),
+      );
     }
   }
 
@@ -206,15 +343,16 @@ class HockeyPainter extends CustomPainter {
   }
 
   void _glowLine(Canvas canvas, Offset a, Offset b, Color color, double w) {
-    canvas.drawLine(
-      a,
-      b,
-      Paint()
-        ..color = color.withValues(alpha: 0.4)
-        ..strokeWidth = w * 3
-        ..strokeCap = StrokeCap.round
-        ..maskFilter = MaskFilter.blur(BlurStyle.normal, w * 2),
-    );
+    for (final (width, alpha) in [(w * 4.2, 0.1), (w * 2.6, 0.16)]) {
+      canvas.drawLine(
+        a,
+        b,
+        Paint()
+          ..color = color.withValues(alpha: alpha)
+          ..strokeWidth = width
+          ..strokeCap = StrokeCap.round,
+      );
+    }
     canvas.drawLine(
       a,
       b,
@@ -272,10 +410,13 @@ class HockeyPainter extends CustomPainter {
   void _mallet(Canvas canvas, Offset c, double r, Color color, bool mine) {
     canvas.drawCircle(
       c,
-      r * 1.35,
-      Paint()
-        ..color = color.withValues(alpha: 0.4)
-        ..maskFilter = MaskFilter.blur(BlurStyle.normal, r * 0.5),
+      r * 1.5,
+      Paint()..color = color.withValues(alpha: 0.1),
+    );
+    canvas.drawCircle(
+      c,
+      r * 1.25,
+      Paint()..color = color.withValues(alpha: 0.2),
     );
     canvas.drawCircle(
       c,

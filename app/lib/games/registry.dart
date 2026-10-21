@@ -18,6 +18,7 @@ import 'dotsboxes/view.dart';
 import 'ludo/card_art.dart';
 import 'ludo/view.dart';
 import 'memory/card_art.dart';
+import 'memory/lobby_options.dart';
 import 'memory/view.dart';
 import 'fighter/card_art.dart';
 import 'fighter/lobby_options.dart';
@@ -96,6 +97,7 @@ final games = <GameModule>[
     accent: MemoryArt.ink,
     buildArt: MemoryArt.new,
     buildView: (context, session) => MemoryView(session: session),
+    buildLobbyOptions: (context, client) => MemoryLobbyOptions(client: client),
   ),
   GameModule(
     definition: const Ludo(),

@@ -2,38 +2,79 @@ import 'dart:math';
 
 import 'package:funzy_core/funzy_core.dart';
 
+/// One difficulty: a grid of [cols] x [rows] cards, half as many symbols.
+class MemoryMode {
+  const MemoryMode(this.name, this.cols, this.rows);
+
+  final String name;
+  final int cols;
+  final int rows;
+
+  int get cards => cols * rows;
+  int get pairs => cards ~/ 2;
+}
+
 abstract final class MemoryBoard {
-  static const cols = 6;
-  static const rows = 4;
-  static const cards = cols * rows;
-  static const symbols = cards ~/ 2;
+  static const easy = MemoryMode('Easy', 4, 4);
+  static const normal = MemoryMode('Normal', 6, 4);
+  static const hard = MemoryMode('Hard', 6, 6);
+  static const modes = [easy, normal, hard];
+  static const defaultMode = 1;
+
+  /// How many different pictures the app can draw (Hard uses 18 of them).
+  static const symbolCount = 18;
+
+  /// How long every card is shown face up before the game starts.
+  static const preview = Duration(seconds: 1);
 
   /// How long a mismatched pair stays face up.
   static const peek = Duration(milliseconds: 1300);
+
+  /// The mode named by a lobby option (`mode: 0..2`), normal when missing or
+  /// nonsense.
+  static MemoryMode modeFor(Object? option) => switch (option) {
+        final int i when i >= 0 && i < modes.length => modes[i],
+        _ => modes[defaultMode],
+      };
 }
 
-/// Memory Match for 2-6 players. The current player flips two cards
-/// (`{card: 0..23}` twice); a match scores and keeps the turn, a mismatch
+/// Memory Match for 2-6 players. Every card is shown for a second
+/// ([MemoryBoard.preview]) and then turned down. The current player flips two
+/// cards (`{card: n}` twice); a match scores and keeps the turn, a mismatch
 /// stays face up for a moment ([MemoryBoard.peek], counted by [tick]) and
-/// then the turn passes. Card faces never leave the host until flipped.
+/// then the turn passes. Apart from that opening glimpse, card faces never
+/// leave the host until flipped.
 class MemoryLogic extends GameLogic {
   /// [rng] shuffles the deck; by default it can't be predicted from the seed
   /// the clients are given.
-  MemoryLogic(List<PlayerInfo> players, int seed, {Random? rng}) {
+  MemoryLogic(
+    List<PlayerInfo> players,
+    int seed, {
+    Random? rng,
+    this.mode = MemoryBoard.normal,
+  }) {
     _order = [for (final p in players) p.id]..shuffle(Random(seed));
     for (final id in _order) {
       _scores[id] = 0;
     }
+    final random = rng ?? Random.secure();
+    // This round's pictures: a random handful of the ones we can draw.
+    final symbols = [for (var i = 0; i < MemoryBoard.symbolCount; i++) i]
+      ..shuffle(random);
     _deck = [
-      for (var i = 0; i < MemoryBoard.symbols; i++) ...[i, i],
-    ]..shuffle(rng ?? Random.secure());
+      for (final symbol in symbols.take(mode.pairs)) ...[symbol, symbol],
+    ]..shuffle(random);
+    _matched = List.filled(mode.cards, false);
   }
+
+  final MemoryMode mode;
 
   late final List<String> _order;
   late final List<int> _deck;
   final Map<String, int> _scores = {};
-  final List<bool> _matched = List.filled(MemoryBoard.cards, false);
+  late final List<bool> _matched;
   final List<int> _up = []; // face up this turn, not matched (0, 1 or 2)
+  Duration _previewLeft = MemoryBoard.preview;
   Duration _peekLeft = Duration.zero;
   int _turn = 0;
   int _flips = 0;
@@ -43,6 +84,7 @@ class MemoryLogic extends GameLogic {
   GameResult? get result => _result;
 
   String get _current => _order[_turn];
+  bool get _previewing => _previewLeft > Duration.zero;
   bool get _peeking => _peekLeft > Duration.zero;
 
   @override
@@ -51,9 +93,10 @@ class MemoryLogic extends GameLogic {
     if (playerId != _current) {
       throw const InvalidActionException('Not your turn');
     }
+    if (_previewing) throw const InvalidActionException('Memorise the cards');
     if (_peeking) throw const InvalidActionException('Wait for the cards');
     final card = action['card'];
-    if (card is! int || card < 0 || card >= MemoryBoard.cards) {
+    if (card is! int || card < 0 || card >= mode.cards) {
       throw const InvalidActionException('Bad card');
     }
     if (_matched[card] || _up.contains(card)) {
@@ -78,7 +121,13 @@ class MemoryLogic extends GameLogic {
 
   @override
   void tick(Duration dt) {
-    if (!_peeking || _result != null) return;
+    if (_result != null) return;
+    if (_previewing) {
+      _previewLeft -= dt;
+      if (!_previewing) _previewLeft = Duration.zero;
+      return;
+    }
+    if (!_peeking) return;
     _peekLeft -= dt;
     if (!_peeking) _hideAndPass();
   }
@@ -125,10 +174,15 @@ class MemoryLogic extends GameLogic {
 
   @override
   Map<String, dynamic> stateFor(String playerId) => {
-        // -1 for a face-down card: the host keeps the faces to itself.
+        'mode': MemoryBoard.modes.indexOf(mode),
+        'cols': mode.cols,
+        'rows': mode.rows,
+        'phase': _previewing ? 'preview' : 'play',
+        // -1 for a face-down card: the host keeps the faces to itself, apart
+        // from the opening glimpse everybody gets.
         'cards': [
-          for (var i = 0; i < MemoryBoard.cards; i++)
-            _matched[i] || _up.contains(i) ? _deck[i] : -1,
+          for (var i = 0; i < mode.cards; i++)
+            _previewing || _matched[i] || _up.contains(i) ? _deck[i] : -1,
         ],
         'matched': [..._matched],
         'up': [..._up],

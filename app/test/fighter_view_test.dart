@@ -7,6 +7,7 @@ import 'package:funzy/audio/sfx.dart';
 import 'package:funzy/games/fighter/view.dart';
 import 'package:funzy/lobby/room_controller.dart';
 import 'package:funzy/lobby/room_screen.dart';
+import 'package:funzy/ui/phone_frame.dart';
 import 'package:funzy/ui/theme.dart';
 import 'package:funzy_core/funzy_core.dart';
 import 'package:funzy_games/funzy_games.dart';
@@ -111,6 +112,7 @@ Future<Room> openRoom(
   int players, {
   GameDefinition? game,
   bool showGuest = false,
+  bool phoneFrame = false,
 }) async {
   late RoomHost host;
   late RoomClient hostClient;
@@ -133,6 +135,8 @@ Future<Room> openRoom(
   await tester.pumpWidget(
     MaterialApp(
       theme: funzyTheme(),
+      // The real app wraps every screen in this; tests normally skip it.
+      builder: phoneFrame ? (context, child) => PhoneFrame(child: child) : null,
       home: RoomScreen(controller: controller),
     ),
   );
@@ -474,10 +478,49 @@ void main() {
         'DeviceOrientation.landscapeLeft',
         'DeviceOrientation.landscapeRight',
       ]);
+      // The match ends (the opponent quits). The screen first shows the end,
+      // then stands the phone upright again.
+      await tester.runAsync(() => r.guests.first.leave());
+      await settle(tester);
+      expect(calls, hasLength(1), reason: 'not rotated mid-celebration');
+      await tester.pump(const Duration(seconds: 2));
+      expect(calls.last, [
+        'DeviceOrientation.portraitUp',
+        'DeviceOrientation.portraitDown',
+      ]);
       await tester.pumpWidget(const SizedBox()); // leave the room
-      expect(calls.last, isEmpty);
+      expect(calls.last, isEmpty, reason: 'rotation is the system\'s again');
       // Must be undone before the test ends, not in a tear-down.
       debugDefaultTargetPlatformOverride = null;
+      await closeRoom(tester, r);
+    });
+
+    testWidgets('on a landscape phone the stage is big, not a postage stamp', (
+      tester,
+    ) async {
+      // About a 2340x1080 phone at 2.8x, held sideways, in the real app frame.
+      tester.view.physicalSize = const Size(2340, 1080);
+      tester.view.devicePixelRatio = 2.8;
+      addTearDown(tester.view.reset);
+      final r = await openRoom(
+        tester,
+        2,
+        game: _ScriptedFighters(_Script()),
+        phoneFrame: true,
+      );
+      await startGame(tester, r);
+      expect(tester.takeException(), isNull);
+      final stage = tester.getRect(find.byKey(const ValueKey('fighter-stage')));
+      final screen = tester.view.physicalSize / tester.view.devicePixelRatio;
+      expect(stage.width, greaterThan(screen.width * 0.4));
+      expect(stage.height, greaterThan(screen.height * 0.55));
+      // The pad is at the left edge of the screen and the buttons at the right.
+      final left = tester.getCenter(find.byKey(const ValueKey('btn-left'))).dx;
+      final punch = tester
+          .getCenter(find.byKey(const ValueKey('btn-punch')))
+          .dx;
+      expect(left, lessThan(screen.width * 0.25));
+      expect(punch, greaterThan(screen.width * 0.75));
       await closeRoom(tester, r);
     });
 

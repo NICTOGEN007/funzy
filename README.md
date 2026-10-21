@@ -3,8 +3,9 @@
 Online multiplayer mini-games. The player who creates a room hosts it: their phone runs the authoritative game logic and everyone else connects to it.
 
 ```
-packages/funzy_core    pure Dart: protocol, transports (loopback, LAN WebSocket), RoomHost/RoomClient, game contract
+packages/funzy_core    pure Dart: protocol, transports (loopback, LAN WebSocket, relay), RoomHost/RoomClient, game contract
 packages/funzy_games   pure Dart: per-game rules (GameLogic + GameDefinition)
+packages/funzy_relay   pure Dart: relay server for online private rooms (forwards frames by room code)
 app                    Flutter app: lobby UI, LAN discovery (mDNS), per-game views
 ```
 
@@ -16,19 +17,19 @@ app                    Flutter app: lobby UI, LAN discovery (mDNS), per-game vie
 Optional hooks on a `GameDefinition`: `acceptsPlayerCount` / `playerCountHint` (e.g. only 2 or 4 players), `pauseWhenDisconnected` (real-time games freeze while someone reconnects), and lobby options: the host sets values with `RoomClient.setOptions`, they reach `createLogic(players, seed, options)`, and a `GameModule.buildLobbyOptions` widget can show them in the lobby.
 
 ## Glow Hockey
-Air hockey for 2 (1v1) or 4 (2v2) players. The host runs the physics in `packages/funzy_games/lib/hockey/` (120 Hz steps, snapshots at 30 Hz). Each player's snapshot is rotated so their own goal is at the bottom, and a player's own mallet is predicted on their screen with the same speed limit the host uses. In 2v2 the host assigns seats in the lobby (defender / attacker zones). Tuning knobs (puck speed, friction, mallet and goal sizes) are the constants at the top of `hockey/logic.dart`.
+Air hockey for 2 (1v1) or 4 (2v2) players. The host runs the physics in `packages/funzy_games/lib/hockey/` (120 Hz steps, snapshots at 30 Hz). Each player's snapshot is rotated so their own goal is at the bottom, and a player's own mallet is predicted on their screen with the same speed limit the host uses. In 2v2 the host assigns seats in the lobby (defender / attacker zones). Tuning knobs (puck speed, friction, mallet and goal sizes) are the constants at the top of `hockey/logic.dart`. Collisions are reported to the screens as events carrying where they happened (`hit` puck on mallet, `wall` rail, `post` goal post, `bump` a mallet hitting the edge of its area or a team-mate, `goal`); the view turns them into arcade-synth sounds (`hockeyHit`, `hockeyWall`, `hockeyPost`, `hockeyBump`, `hockeyGoal`, `cheer`), sparks, shockwave rings, rail flashes and a small screen shake (all skipped or toned down when the system asks for reduced motion). None of it uses blur filters, which are slow on phones.
 
 ## Funzy Fighters
-A 1v1 street-fighter style game (`packages/funzy_games/lib/fighter/`). The host simulates at 60 Hz and sends snapshots at 30 Hz. Players send what they are holding (`input`: l/r/d/b) and buttons they tap (`press`: punch/kick/jump/special); the host buffers presses for 0.18 s. Moves and their timing/damage live in `moves.dart` (a table, easy to tune); chains (P-P-P, P-K, K-K, K-P) only continue after a hit or block lands. Combo damage scales down to 50%, knockdown moves make the victim untouchable while down, and the meter (+8 on hit, +5 when hit) pays for the fireball. Best of 1/3/5 rounds, 60 s clock. Touch controls are in `app/lib/games/fighter/controls.dart`; on desktop use A/D move, W jump, S crouch, J punch, K kick, L block, U special (arrows, Space, Z, X, C, V also work). Fighters are drawn as posed stick figures in `painter.dart`. On a phone the fight turns the screen sideways (`landscape: true` on its `GameModule`, handled by `LandscapeLock`), with the d-pad left of the stage and the buttons right of it; it goes back to rotating freely when you return to the lobby.
+A 1v1 street-fighter style game (`packages/funzy_games/lib/fighter/`). The host simulates at 60 Hz and sends snapshots at 30 Hz. Players send what they are holding (`input`: l/r/d/b) and buttons they tap (`press`: punch/kick/jump/special); the host buffers presses for 0.18 s. Moves and their timing/damage live in `moves.dart` (a table, easy to tune); chains (P-P-P, P-K, K-K, K-P) only continue after a hit or block lands. Combo damage scales down to 50%, knockdown moves make the victim untouchable while down, and the meter (+8 on hit, +5 when hit) pays for the fireball. Best of 1/3/5 rounds, 60 s clock. Touch controls are in `app/lib/games/fighter/controls.dart`; on desktop use A/D move, W jump, S crouch, J punch, K kick, L block, U special (arrows, Space, Z, X, C, V also work). Fighters are drawn as posed stick figures in `painter.dart`. On a phone the fight turns the screen sideways (`landscape: true` on its `GameModule`, handled by `LandscapeLock`), with the d-pad left of the stage and the buttons right of it. When the match ends the phone is stood back upright after a moment, and rotation is the system's again once you leave the room. `PhoneFrame` (`app/lib/ui/phone_frame.dart`) caps the app at 560 px on tall windows but not on short ones (under 500 px high), so a landscape phone gets its full width.
 
 ## Snake Battle
-Real-time snake for 2-6 players (`packages/funzy_games/lib/snakebattle/`). The host moves every snake one cell per step on a 20x28 grid (0.18 / 0.14 / 0.11 s a step for the Chill / Normal / Fast lobby setting) and sends snapshots at the default 20 Hz; players only send `{type: 'turn', dir: 'u'|'d'|'l'|'r'}`. The host keeps up to two queued turns per snake, so a quick double-turn works and a U-turn into your own neck is ignored. A snake that hits a wall or any body (its own too) is out; two heads in one cell, or heads swapping places, take both out; a tail that is stepping away is safe to follow unless that snake just ate. Apples add two cells. Last snake alive wins the round, or the longest when the 90 s clock runs out (equal lengths, or everyone crashing together, is a draw round); first to 1/2/3 rounds wins the match. Each snapshot carries how far through the current step it is plus the direction each head will take next, so the screen slides heads and tails between cells (`app/lib/games/snakebattle/view.dart`). Steer by swiping anywhere below the scoreboard, or with arrow keys / WASD. Starting spots are in `_spawns` at the top of `logic.dart`; the other knobs (round length, growth per apple, arena size) are the constants next to it and in `SnakeArena`.
+Real-time snake for 2-6 players (`packages/funzy_games/lib/snakebattle/`). The host moves every snake one cell per step on a 20x28 grid (0.18 / 0.14 / 0.11 s a step for the Chill / Normal / Fast lobby setting) and sends snapshots at the default 20 Hz; players only send `{type: 'turn', dir: 'u'|'d'|'l'|'r'}`. The host keeps up to two queued turns per snake, so a quick double-turn works and a U-turn into your own neck is ignored. A snake that hits a wall or any body (its own too) is out; two heads in one cell, or heads swapping places, take both out; a tail that is stepping away is safe to follow unless that snake just ate. Apples add two cells. Last snake alive wins the round, or the longest when the 90 s clock runs out (equal lengths, or everyone crashing together, is a draw round); first to 1/2/3 rounds wins the match. Each snapshot carries how far through the current step it is plus the direction each head will take next, so the screen slides heads and tails between cells (`app/lib/games/snakebattle/view.dart`). Steer by swiping anywhere below the scoreboard, or with arrow keys / WASD. The painter is written for phones: the arena floor is a separate cached layer, snakes are drawn as a few stroked segments (straight runs merged) with no blur filters, and the surrounding widgets only rebuild when something they show changes rather than on every 20 Hz snapshot. Starting spots are in `_spawns` at the top of `logic.dart`; the other knobs (round length, growth per apple, arena size) are the constants next to it and in `SnakeArena`.
 
 ## Connect 4, Dots & Boxes, Memory Match, Ludo
 Four easy-to-learn games, each in `packages/funzy_games/lib/<id>/` with views under `app/lib/games/<id>/`. Shared bits (the name chips and the "rebuild on every host state" helper) are in `app/lib/games/shared/`.
 - **Connect 4** (2 players, turn-based). Action `{col: 0..6}`; the host drops the disc and reports the winning four. Touch a column to see a ghost disc above it, lift to drop.
 - **Dots & Boxes** (2-4 players, turn-based). 5x5 boxes, so two players can never tie. Action `{line: 0..59}` (numbering in `DotsBoard`); closing a box scores and keeps your turn. Tap near a line to draw it.
-- **Memory Match** (2-6 players). 24 cards, 12 pairs. Action `{card: 0..23}`; the host never sends a card's face until it is flipped. A wrong pair stays up for 1.3 s and then the host's clock turns it back and passes the turn, which is why this one is `SyncMode.realtime` at 10 Hz even though it plays like a turn game.
+- **Memory Match** (2-6 players). The host picks a difficulty in the lobby (`mode`: Easy 16 cards / Normal 24 / Hard 36). Every card is shown for a second (`MemoryBoard.preview`) and then turns down. Action `{card: n}`; apart from that opening glimpse the host never sends a card's face until it is flipped, so a card that turns back down remembers its own picture for the flip animation. A wrong pair stays up for 1.3 s and then the host's clock turns it back and passes the turn, which is why this one is `SyncMode.realtime` at 10 Hz even though it plays like a turn game.
 - **Ludo** (2-4 players, turn-based). Actions `{type: 'roll'}` then `{type: 'move', token: 0..3}`; a lone legal move is played for you and no legal move passes the turn. A 6 leaves the yard, 6s / captures / reaching home roll again, three 6s in a row forfeit, and home needs the exact number. Board geometry (52-cell ring, home columns, yards, safe squares) is in `ludo/board.dart` and is shared by the rules and the painter; two players sit in opposite corners. Dice are `Random.secure()`, so clients can't predict them from the room seed.
 
 ## Checkers, Chess, Battleship, Tug of War
@@ -43,15 +44,38 @@ Everything is rounded: cards, chips, buttons (fully round) and dialogs share the
 ## Sound effects
 WAVs in `app/assets/sfx/` are synthesised by `python3 tools/gen_sfx.py` (edit the script to tweak a sound, then rerun it; add new sounds at the end of its list so the existing files come out unchanged). Played through `flutter_soloud`; the game screen has a mute button. If the audio engine can't start, the game just stays silent. Besides the in-game sounds there are UI ones: `tap` (any press), `select` (picking a game or option), `back`, `ready`, `join` (someone entered the room) and `start` (a game or rematch begins; `RoomController` plays the last two).
 
+## Online private rooms
+Players not on the same Wi-Fi use a relay server: the host's phone and each guest dial out to it and it forwards frames by room code (`/host?code=` and `/join?code=`, protocol in `funzy_core/lib/transport/relay.dart`). The host's phone still runs the game; the relay holds no game state and never reads messages. Rooms are private: only the code gets you in, there is no public list.
+
+The app lists the servers that answer (`GET /info` returns the server's name and open room count). With none up, the Play online screen says so and online play is disabled. Servers come from the build (`--dart-define=FUNZY_RELAYS=wss://a.example.com,wss://b.example.com`) plus any a player adds with "Add a server" (saved on the device).
+
+Run your own server on any machine and name it, which is what shows in the list (terminate TLS in front of it so the app can use `wss://`; set `TRUST_PROXY=1` only behind a proxy that sets `X-Forwarded-For`):
+```
+cd packages/funzy_relay && dart run bin/funzy_relay.dart --name "My Server" --port 8080   # or SERVER_NAME / PORT env vars
+docker build -f packages/funzy_relay/Dockerfile -t funzy-relay packages
+docker run -p 8080:8080 -e SERVER_NAME="My Server" funzy-relay
+```
+`ws://` is only accepted for localhost and private networks (e.g. `ws://192.168.1.5:8080` for a server on your own Wi-Fi). The Dockerfile is `packages/funzy_relay/Dockerfile`; build it from the `packages/` directory.
+
+### Starting a server (quick guide)
+1. **Prebuilt Linux binary** (no Dart needed): `packages/funzy_relay/build/funzy-relay --name "My Server" --port 8080` (rebuild it with `cd packages/funzy_relay && dart compile exe bin/funzy_relay.dart -o build/funzy-relay`).
+2. **Docker**: build and run as above on any machine with Docker.
+3. Open the port (8080) on the machine's firewall / router, or put it behind a TLS proxy such as Caddy (`relay.example.com { reverse_proxy localhost:8080 }`, then run with `TRUST_PROXY=1`).
+4. In the app: Play online > Add a server > type the address (`relay.example.com`, or `192.168.1.5:8080` on your own Wi-Fi). It should appear with its name and a ping.
+5. Check it from a browser or `curl http://<address>/info`: you should see `{"funzy":1,"name":"My Server","rooms":0}`.
+
+Limits (per address: rooms, connections, failed code lookups per minute; frame size and rate) are in `RelayLimits`. `GET /health` answers 200.
+
 ## Test
 ```
 (cd packages/funzy_core && dart test)
 (cd packages/funzy_games && dart test)
+(cd packages/funzy_relay && dart test)
 (cd app && flutter test)
 ```
 
 ## Scope
-Version 1 is **LAN only**: players on the same Wi-Fi find rooms by mDNS or join with a room code. Accounts, friends and internet play (Supabase + WebRTC) are deferred until after v1.
+Players on the same Wi-Fi find rooms by mDNS or join with a room code; online private rooms go through the relay above. Accounts, friends and public matchmaking are deferred.
 
 ## Status
 Games: Tic-Tac-Toe (2 players), Snakes & Ladders (2-8 players), Glow Hockey (2 or 4 players), Funzy Fighters (2 players), Snake Battle (2-6 players), Connect 4 (2), Dots & Boxes (2-4), Memory Match (2-6), Ludo (2-4), Checkers (2), Chess (2), Battleship (2), Tug of War (2-8).

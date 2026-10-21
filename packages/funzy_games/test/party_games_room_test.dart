@@ -82,6 +82,12 @@ void main() {
   test('Memory: a mismatch flips back by itself on the host clock', () async {
     final (host, all) = await start(const MemoryMatch(), 2);
     final byId = {for (final c in all) c.playerId!: c};
+    // Every card is on show for a second first; flips are refused until then.
+    expect(all[0].session!.latestState!['phase'], 'preview');
+    await until(
+      () => all.every((c) => c.session!.latestState!['phase'] == 'play'),
+      what: 'the glimpse to end',
+    );
     final me = all[0].session!.latestState!['turn'] as String;
     final mover = byId[me]!;
 

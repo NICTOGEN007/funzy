@@ -33,6 +33,12 @@ enum Sfx {
   ready,
   join,
   start,
+  hockeyHit,
+  hockeyWall,
+  hockeyPost,
+  hockeyBump,
+  hockeyGoal,
+  cheer,
 }
 
 /// Plays short sound effects. Audio is best-effort: if the platform engine

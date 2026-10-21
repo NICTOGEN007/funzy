@@ -230,12 +230,20 @@ class _Lobby extends StatelessWidget {
       ),
       body: Column(
         children: [
-          _StatusBanner(client: client),
+          _StatusBanner(client: client, serverLost: controller.relayLost),
           Expanded(
             child: ListView(
               padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
               children: [
-                _CodeCard(code: client.code ?? '------', showHint: isHost),
+                _CodeCard(
+                  code: client.code ?? '------',
+                  hint: isHost
+                      ? (controller.relay != null
+                            ? 'Share this code. Friends can join from anywhere'
+                            : 'Friends on this Wi-Fi can find your room or '
+                                  'join with this code')
+                      : null,
+                ),
                 SectionLabel('Players (${client.players.length})'),
                 for (final (i, p) in client.players.indexed)
                   Padding(
@@ -320,10 +328,10 @@ class _Lobby extends StatelessWidget {
 }
 
 class _CodeCard extends StatelessWidget {
-  const _CodeCard({required this.code, required this.showHint});
+  const _CodeCard({required this.code, this.hint});
 
   final String code;
-  final bool showHint;
+  final String? hint;
 
   @override
   Widget build(BuildContext context) {
@@ -348,12 +356,15 @@ class _CodeCard extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Text(code, style: funzyDisplay(size: 46, letterSpacing: 8)),
-          if (showHint) ...[
+          if (hint != null) ...[
             const SizedBox(height: 6),
-            const Text(
-              'Friends on this Wi-Fi can find your room or join with this code',
+            Text(
+              hint!,
               textAlign: TextAlign.center,
-              style: TextStyle(color: FunzyColors.textMuted, fontSize: 13),
+              style: const TextStyle(
+                color: FunzyColors.textMuted,
+                fontSize: 13,
+              ),
             ),
           ],
         ],
@@ -406,7 +417,7 @@ class _GameStage extends StatelessWidget {
         final showScores = box.maxHeight >= 560;
         return Column(
           children: [
-            _StatusBanner(client: client),
+            _StatusBanner(client: client, serverLost: controller.relayLost),
             if (showScores)
               _Scoreboard(
                 session: session,
@@ -437,7 +448,9 @@ class _GameStage extends StatelessWidget {
         );
       },
     );
-    return module?.landscape == true ? LandscapeLock(child: stage) : stage;
+    return module?.landscape == true
+        ? LandscapeLock(locked: result == null, child: stage)
+        : stage;
   }
 }
 
@@ -574,14 +587,21 @@ class _ResultPanel extends StatelessWidget {
 
 /// Tells the player when their own or someone else's connection is down.
 class _StatusBanner extends StatelessWidget {
-  const _StatusBanner({required this.client});
+  const _StatusBanner({required this.client, this.serverLost = false});
 
   final RoomClient client;
+
+  /// The host lost their link to the online server (see
+  /// [RoomController.relayLost]).
+  final bool serverLost;
 
   @override
   Widget build(BuildContext context) {
     final offline = client.players.where((p) => !p.connected).toList();
-    final String? text = client.reconnecting
+    final String? text = serverLost
+        ? 'Lost the connection to the online server. Friends can no longer '
+              'reach this room.'
+        : client.reconnecting
         ? 'Connection lost. Reconnecting...'
         : offline.isEmpty
         ? null
