@@ -1,0 +1,11 @@
+.dart_tool/
+pubspec.lock
+build/
+
+# IDE / local machine files
+.idea/
+*.iml
+.gradle/
+local.properties
+.flutter-plugins-dependencies
+*.log
