@@ -2,14 +2,15 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:funzy_core/funzy_core.dart';
 
 import '../../audio/sfx.dart';
 import '../../ui/theme.dart';
+import '../../ui/clay.dart';
 import 'board_painter.dart';
 import 'confetti.dart';
 import 'die.dart';
+import '../../ui/haptics.dart';
 
 /// How long the die tumbles at minimum, so even instant replies feel rolled.
 const _minRoll = Duration(milliseconds: 750);
@@ -139,7 +140,7 @@ class _SnakesLaddersViewState extends State<SnakesLaddersView>
 
   void _onDieTap() {
     if (_state['turn'] != _me || _busy || _rolling) return;
-    HapticFeedback.mediumImpact();
+    Haptics.medium();
     _startTumble();
     _session.sendAction({'roll': true});
   }
@@ -373,7 +374,7 @@ class _SnakesLaddersViewState extends State<SnakesLaddersView>
                             : 'Waiting for ${_name(turn)}...',
                         style: TextStyle(
                           color: canRoll
-                              ? FunzyColors.primary
+                              ? FunzyColors.primaryDeep
                               : FunzyColors.textMuted,
                           fontWeight: FontWeight.w700,
                           fontSize: compact ? 12 : 14,
@@ -422,17 +423,14 @@ class _PlayerStrip extends StatelessWidget {
           final id = order[i];
           final active = id == turn;
           final c = color(id);
-          return AnimatedContainer(
-            duration: const Duration(milliseconds: 200),
+          return Clay(
+            color: active
+                ? Color.lerp(FunzyColors.surface, c, 0.3)!
+                : FunzyColors.surface,
+            radius: 16,
+            depth: active ? 4 : 6,
+            inset: active,
             padding: const EdgeInsets.symmetric(horizontal: 10),
-            decoration: BoxDecoration(
-              color: active ? c.withValues(alpha: 0.2) : FunzyColors.surface,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(
-                color: active ? c : Colors.transparent,
-                width: 2,
-              ),
-            ),
             child: Row(
               children: [
                 Container(

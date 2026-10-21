@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:funzy_core/funzy_core.dart';
+import 'package:funzy_games/funzy_games.dart' show createBot;
 
 import '../audio/sfx.dart';
 import '../games/registry.dart';
@@ -51,6 +52,13 @@ class RoomController extends ChangeNotifier {
   late final StreamSubscription<void> _sub;
   bool _disposed = false;
   GameSession? _scored;
+
+  /// Set for a solo room: bots join over this link and play through it.
+  LoopbackHostTransport? _botLink;
+  final List<BotPlayer> _bots = [];
+
+  /// A room only this device is in, played against bots.
+  bool get isSolo => _botLink != null;
 
   /// Wins per player id, kept across rematches for as long as the room lives.
   final Map<String, int> scores = {};
@@ -113,6 +121,65 @@ class RoomController extends ChangeNotifier {
       debugPrint('LAN advertise failed: $e');
     }
     return RoomController(client, host: host, lan: lan, advertiser: advertiser);
+  }
+
+  /// A room for playing against bots. It touches no network (no LAN
+  /// broadcast, no sockets), so it works with no connection at all. Call
+  /// [startVsBots] to seat the bots and begin.
+  static Future<RoomController> solo({required String name}) async {
+    final host = RoomHost(
+      code: 'SOLO',
+      games: [for (final g in games) g.definition],
+    );
+    final link = LoopbackHostTransport();
+    host.addTransport(link);
+    final client = host.createLocalClient(name);
+    await client.connect();
+    final controller = RoomController(client, host: host);
+    controller._botLink = link;
+    return controller;
+  }
+
+  /// Seats [count] fresh bots of [difficulty] for the game the host picked,
+  /// and starts it. Bots from an earlier match are sent home first.
+  Future<void> startVsBots({
+    required String gameId,
+    required Difficulty difficulty,
+    required int count,
+  }) async {
+    final link = _botLink;
+    if (link == null) throw StateError('not a solo room');
+    await _dismissBots();
+    for (var i = 0; i < count; i++) {
+      final brain = createBot(gameId, difficulty);
+      if (brain == null) throw StateError('no bot for $gameId');
+      _bots.add(
+        await BotPlayer.join(link, name: botName(difficulty, i), brain: brain),
+      );
+    }
+    await _until(
+      () =>
+          client.players.length == count + 1 &&
+          client.players.every((p) => p.isHost || p.ready),
+    );
+    client.pickGame(gameId);
+    client.startGame();
+  }
+
+  Future<void> _dismissBots() async {
+    for (final bot in _bots) {
+      await bot.leave();
+    }
+    _bots.clear();
+    await _until(() => client.players.length == 1);
+  }
+
+  Future<void> _until(bool Function() ready) async {
+    final end = DateTime.now().add(const Duration(seconds: 5));
+    while (!ready()) {
+      if (DateTime.now().isAfter(end)) throw StateError('room did not settle');
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
   }
 
   /// A private room reachable from anywhere through the relay. It isn't
@@ -198,7 +265,14 @@ class RoomController extends ChangeNotifier {
     if (_disposed) return;
     _disposed = true;
     _sub.cancel();
+    // Stop the bots thinking at once; they leave the room below.
+    for (final bot in _bots) {
+      bot.driver.stop();
+    }
     () async {
+      for (final bot in _bots) {
+        await bot.leave();
+      }
       await advertiser?.stop();
       await client.leave();
       await host?.close();

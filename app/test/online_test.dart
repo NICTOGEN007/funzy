@@ -4,8 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funzy/audio/sfx.dart';
 import 'package:funzy/lobby/home_screen.dart';
+import 'package:funzy/lobby/name_store.dart';
 import 'package:funzy/lobby/online_screen.dart';
 import 'package:funzy/lobby/room_controller.dart';
+import 'package:funzy/lobby/room_screen.dart';
 import 'package:funzy/net/relay_config.dart';
 import 'package:funzy/ui/theme.dart';
 import 'package:funzy_core/funzy_core.dart';
@@ -186,11 +188,11 @@ void main() {
     expect(find.text('Weekend games'), findsOneWidget);
     expect(find.textContaining('2 rooms'), findsOneWidget);
     expect(find.textContaining('42 ms'), findsWidgets);
-    expect(find.text("Play on Fahad's server".toUpperCase()), findsOneWidget);
+    expect(find.text("Play on Fahad's server"), findsOneWidget);
 
     await tester.tap(find.text('Weekend games'));
     await tester.pump();
-    expect(find.text("Play on Weekend games".toUpperCase()), findsOneWidget);
+    expect(find.text("Play on Weekend games"), findsOneWidget);
 
     await tester.enterText(find.byKey(const Key('onlineCode')), 'AB');
     await tester.tap(find.byKey(const Key('onlineJoin')));
@@ -207,13 +209,10 @@ void main() {
       probe: (u) async => u == alpha ? up(u, 'Alpha') : null,
     );
     expect(find.textContaining('Offline'), findsOneWidget);
-    expect(find.text("Play on Alpha".toUpperCase()), findsOneWidget);
+    expect(find.text("Play on Alpha"), findsOneWidget);
     await tester.tap(find.byKey(Key('server-$beta')));
     await tester.pump();
-    expect(
-      find.text("Play on Alpha".toUpperCase()),
-      findsOneWidget,
-    ); // still alpha
+    expect(find.text("Play on Alpha"), findsOneWidget); // still alpha
   });
 
   testWidgets('a server the player adds is saved and can be removed', (
@@ -238,7 +237,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Friend box'), findsOneWidget);
-    expect(find.text("Play on Friend box".toUpperCase()), findsOneWidget);
+    expect(find.text("Play on Friend box"), findsOneWidget);
     expect((await store.load()).map((u) => u.toString()), [
       'wss://friend.example.com',
     ]);
@@ -272,6 +271,103 @@ void main() {
     );
     await tester.pump();
     expect(find.byKey(const Key('playOnline')), findsOneWidget);
+  });
+
+  group('the home screen join code', () {
+    // The home screen is left standing at the end of each test: taking it
+    // down stops the Wi-Fi scanner, whose plugin doesn't exist in tests.
+    Future<void> pumpHome(WidgetTester tester, List<Uri> relays) async {
+      tester.view.physicalSize = const Size(800, 2000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: funzyTheme(),
+          home: HomeScreen(nameStore: MemoryNameStore(), relays: relays),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+    }
+
+    Future<void> join(WidgetTester tester, String code) async {
+      await tester.enterText(find.byType(TextField).at(1), code);
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Join'));
+      await tester.pump();
+      // The connection takes several real network round trips; each one
+      // needs real time, then a pump to let the app carry on from it.
+      for (var i = 0; i < 12; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 60)),
+        );
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      await tester.pump(const Duration(milliseconds: 600));
+    }
+
+    testWidgets('a code no nearby room has is tried on the default server', (
+      tester,
+    ) async {
+      late RelayServer relay;
+      late RoomController host;
+      late Uri server;
+      await tester.runAsync(() async {
+        relay = RelayServer();
+        await relay.start(address: InternetAddress.loopbackIPv4);
+        server = Uri.parse('ws://127.0.0.1:${relay.port}');
+        host = await RoomController.hostingOnline(
+          name: 'Hosty',
+          server: server,
+        );
+        final end = DateTime.now().add(const Duration(seconds: 3));
+        while (host.client.code == null && DateTime.now().isBefore(end)) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+      });
+      await pumpHome(tester, [server]);
+      await join(tester, host.client.code!.toLowerCase());
+
+      expect(find.byType(RoomScreen), findsOneWidget);
+      final guest = tester.widget<RoomScreen>(find.byType(RoomScreen));
+      expect(guest.controller.client.code, host.client.code);
+      expect(
+        host.client.players.map((p) => p.name),
+        containsAll(['Hosty', 'Player']),
+      );
+
+      await tester.runAsync(() async {
+        host.dispose();
+        await Future<void>.delayed(const Duration(milliseconds: 150));
+        await relay.close();
+      });
+    });
+
+    testWidgets('a code the server does not have says so', (tester) async {
+      late RelayServer relay;
+      late Uri server;
+      await tester.runAsync(() async {
+        relay = RelayServer();
+        await relay.start(address: InternetAddress.loopbackIPv4);
+        server = Uri.parse('ws://127.0.0.1:${relay.port}');
+      });
+      await pumpHome(tester, [server]);
+      await join(tester, 'ZZZZ99');
+      expect(find.textContaining('No room with that code'), findsOneWidget);
+      expect(find.byType(RoomScreen), findsNothing);
+      await tester.runAsync(relay.close);
+    });
+
+    testWidgets('a code of the wrong length is refused', (tester) async {
+      await pumpHome(tester, [Uri.parse('wss://alpha.example.com')]);
+      await join(tester, 'AB');
+      expect(find.text('Enter the 6-character room code'), findsOneWidget);
+    });
+
+    testWidgets('with no online server it only looks nearby', (tester) async {
+      await pumpHome(tester, const []);
+      await join(tester, 'ZZZZ99');
+      expect(find.text('No nearby room with that code'), findsOneWidget);
+    });
   });
 
   test(

@@ -7,8 +7,9 @@ List<PlayerInfo> _players() => [
       const PlayerInfo(id: 'p2', name: 'P2'),
     ];
 
+/// Most tests skip the character select and start straight at the intro.
 FighterLogic _game({Map<String, dynamic> options = const {}}) =>
-    FighterLogic(_players(), 1, options);
+    FighterLogic(_players(), 1, {'select': false, ...options});
 
 void _run(FighterLogic g, double seconds) {
   final ticks = (seconds * 60).round();
@@ -282,7 +283,7 @@ void main() {
     test('blocking a jab takes no damage and gives blockstun', () {
       final g = _fight(gap: 0.4);
       _hold(g, 'p2', b: true);
-      _run(g, 0.05);
+      _run(g, 0.25); // past the parry window: this is a plain block
       _press(g, 'p1', 'punch');
       _run(g, 0.12);
       expect(_f(g, 1)['hp'], 100);
@@ -463,6 +464,399 @@ void main() {
       final g = _fight();
       expect(Envelope('snapshot', data: g.stateFor('p1')).encode().length,
           lessThan(1100));
+    });
+  });
+
+  group('dash', () {
+    void doubleTap(FighterLogic g, String id, {bool right = true}) {
+      for (var i = 0; i < 2; i++) {
+        _hold(g, id, r: right, l: !right);
+        _run(g, 0.04);
+        _hold(g, id);
+        _run(g, 0.04);
+      }
+    }
+
+    test('double-tapping forward is a quick burst across the floor', () {
+      final g = _fight(gap: 1.5);
+      final x0 = _f(g, 0)['x'] as num;
+      _hold(g, 'p1', r: true);
+      _run(g, 0.04);
+      _hold(g, 'p1');
+      _run(g, 0.04);
+      _hold(g, 'p1', r: true);
+      _run(g, 0.04);
+      expect(_f(g, 0)['s'], 'dash');
+      _hold(g, 'p1');
+      _run(g, 0.3);
+      expect((_f(g, 0)['x'] as num) - x0, greaterThan(0.55));
+      expect(_eventKinds(g), contains('dash'));
+    });
+
+    test('a single tap only walks', () {
+      final g = _fight(gap: 1.5);
+      _hold(g, 'p1', r: true);
+      _run(g, 0.04);
+      _hold(g, 'p1');
+      _run(g, 0.5);
+      expect(_eventKinds(g), isNot(contains('dash')));
+    });
+
+    test('taps too far apart are not a dash', () {
+      final g = _fight(gap: 1.5);
+      _hold(g, 'p1', r: true);
+      _run(g, 0.04);
+      _hold(g, 'p1');
+      _run(g, 0.4);
+      _hold(g, 'p1', r: true);
+      _run(g, 0.04);
+      expect(_eventKinds(g), isNot(contains('dash')));
+    });
+
+    test('dashing has a cooldown', () {
+      final g = _fight(gap: 1.5);
+      doubleTap(g, 'p1');
+      _run(g, 0.3); // dash over, still cooling down
+      expect(_f(g, 0)['s'], isNot('dash'));
+      doubleTap(g, 'p1');
+      expect(_f(g, 0)['s'], isNot('dash'), reason: 'too soon');
+      _run(g, 0.6);
+      doubleTap(g, 'p1');
+      expect(_f(g, 0)['s'], 'dash');
+    });
+
+    test('back-dash moves away and cannot be hit as it starts', () {
+      final g = _fight(gap: 0.4);
+      final x0 = _f(g, 0)['x'] as num;
+      doubleTap(g, 'p1', right: false);
+      _press(g, 'p2', 'punch');
+      _run(g, 0.3);
+      expect(_f(g, 0)['hp'], 100);
+      expect((_f(g, 0)['x'] as num), lessThan(x0 - 0.3));
+    });
+
+    test('a jump can be dashed in mid-air without falling', () {
+      final g = _fight(gap: 1.5);
+      _press(g, 'p1', 'jump');
+      _run(g, 0.12);
+      doubleTap(g, 'p1');
+      expect(_f(g, 0)['s'], 'dash');
+      final y = _f(g, 0)['y'] as num;
+      expect(y, greaterThan(0.1));
+      _run(g, 0.1);
+      expect(_f(g, 0)['y'] as num, closeTo(y, 0.001), reason: 'level flight');
+      expect(_eventKinds(g), contains('airDash'));
+      _run(g, 1);
+      expect(_f(g, 0)['y'], 0);
+      expect(_f(g, 0)['s'], isNot('dash'));
+    });
+  });
+
+  group('throw', () {
+    test('beats a block, for 12 damage and a knockdown', () {
+      final g = _fight(gap: 0.3);
+      _hold(g, 'p2', b: true);
+      _run(g, 0.25);
+      _press(g, 'p1', 'grab');
+      _run(g, 0.3);
+      expect(_f(g, 1)['hp'], 88);
+      expect(_f(g, 1)['s'], isIn(['launched', 'down']));
+      expect(_eventKinds(g), contains('throwHit'));
+    });
+
+    test('whiffs out of range', () {
+      final g = _fight(gap: 0.8);
+      _press(g, 'p1', 'grab');
+      _run(g, 0.5);
+      expect(_f(g, 1)['hp'], 100);
+    });
+
+    test('whiffs on someone in the air', () {
+      final g = _fight(gap: 0.3);
+      _press(g, 'p2', 'jump');
+      _run(g, 0.05);
+      _press(g, 'p1', 'grab');
+      _run(g, 0.5);
+      expect(_f(g, 1)['hp'], 100);
+    });
+
+    test('cannot throw a fighter who is already being hit', () {
+      final g = _fight(gap: 0.3);
+      _press(g, 'p1', 'punch');
+      _run(g, 0.12); // jab connects: p2 is in hit-stun
+      expect(_f(g, 1)['s'], 'stun');
+      g.onAction('p1', {'type': 'press', 'btn': 'grab'});
+      _run(g, 0.2);
+      expect(_eventKinds(g), isNot(contains('throwHit')));
+    });
+
+    test('a missed throw is slow to recover', () {
+      final g = _fight(gap: 0.9);
+      _press(g, 'p1', 'grab');
+      _run(g, 0.2);
+      expect(_f(g, 0)['s'], 'attack', reason: 'still recovering');
+      _run(g, 0.4);
+      expect(_f(g, 0)['s'], 'idle');
+    });
+
+    test('two throws at once clash and push the pair apart', () {
+      final g = _fight(gap: 0.3);
+      _press(g, 'p1', 'grab');
+      _press(g, 'p2', 'grab');
+      _run(g, 0.3);
+      expect(_f(g, 0)['hp'], 100);
+      expect(_f(g, 1)['hp'], 100);
+      expect(_eventKinds(g), contains('grabClash'));
+      expect(
+        (_f(g, 1)['x'] as num) - (_f(g, 0)['x'] as num),
+        greaterThan(0.3),
+      );
+    });
+  });
+
+  group('parry', () {
+    test('blocking just before a hit lands parries it', () {
+      final g = _fight(gap: 0.4);
+      _hold(g, 'p2', b: true);
+      _run(g, 0.03);
+      _press(g, 'p1', 'punch');
+      _run(g, 0.2);
+      expect(_f(g, 1)['hp'], 100);
+      expect(_f(g, 1)['mt'], 10, reason: 'the defender gains meter');
+      expect(_f(g, 0)['s'], 'stun', reason: 'the attacker is thrown off');
+      expect(_eventKinds(g), contains('parry'));
+      expect(_eventKinds(g), isNot(contains('block')));
+    });
+
+    test('the attacker is stuck long enough to be punished', () {
+      final g = _fight(gap: 0.4);
+      _hold(g, 'p2', b: true);
+      _run(g, 0.03);
+      _press(g, 'p1', 'punch');
+      _run(g, 0.2);
+      _hold(g, 'p2'); // lower the guard and hit back
+      _press(g, 'p2', 'punch');
+      _run(g, 0.25);
+      expect(_f(g, 0)['hp'], lessThan(100));
+    });
+
+    test('mashing block closes the window', () {
+      final g = _fight(gap: 0.4);
+      _hold(g, 'p2', b: true);
+      _run(g, 0.2); // first raise: window came and went
+      _hold(g, 'p2');
+      _run(g, 0.05);
+      _hold(g, 'p2', b: true); // raised again too soon
+      _run(g, 0.02);
+      _press(g, 'p1', 'punch');
+      _run(g, 0.15);
+      expect(_eventKinds(g), contains('block'));
+      expect(_eventKinds(g), isNot(contains('parry')));
+      expect(_f(g, 1)['dk'], isTrue);
+    });
+
+    test('a late block is only a block', () {
+      final g = _fight(gap: 0.4);
+      _hold(g, 'p2', b: true);
+      _run(g, 0.3);
+      _press(g, 'p1', 'punch');
+      _run(g, 0.15);
+      expect(_eventKinds(g), contains('block'));
+      expect(_eventKinds(g), isNot(contains('parry')));
+    });
+
+    test('a parried fireball is destroyed and the caster takes nothing', () {
+      final g = _fight(gap: 1.0);
+      g.setMeter(0, 50);
+      _press(g, 'p1', 'special');
+      _run(g, 0.28);
+      _hold(g, 'p2', b: true);
+      _run(g, 0.3);
+      expect(_f(g, 1)['hp'], 100);
+      expect(g.stateFor('p1')['fireballs'], isEmpty);
+      expect(_eventKinds(g), contains('parry'));
+    });
+  });
+
+  group('fighters', () {
+    FighterLogic selecting() =>
+        FighterLogic(_players(), 1); // select phase is on by default
+
+    void pick(FighterLogic g, String id, String style) =>
+        g.onAction(id, {'type': 'pick', 'fighter': style});
+    void lock(FighterLogic g, String id) => g.onAction(id, {'type': 'lock'});
+
+    test('every fighter has a special that exists and a distinct look', () {
+      expect(
+          {for (final s in fighterStyles) s.id}.length, fighterStyles.length);
+      expect({for (final s in fighterStyles) s.color}.length,
+          fighterStyles.length);
+      for (final s in fighterStyles) {
+        expect(fighterMoves, contains(s.special), reason: s.id);
+      }
+      expect(fighterStyleIndex('brute'), isNonNegative);
+      expect(fighterStyleIndex('nobody'), -1);
+    });
+
+    test('a match starts with choosing; the seats default to different ones',
+        () {
+      final g = selecting();
+      expect(g.phase, 'select');
+      expect(_f(g, 0)['st'], isNot(_f(g, 1)['st']));
+      expect(_f(g, 0)['lk'], isFalse);
+    });
+
+    test('nobody fights while choosing', () {
+      final g = selecting();
+      _hold(g, 'p1', r: true);
+      _run(g, 2);
+      expect(g.phase, 'select');
+      expect(_f(g, 0)['x'], closeTo(0.8, 0.001));
+    });
+
+    test('picks can change until locked, then they stick', () {
+      final g = selecting();
+      pick(g, 'p1', 'volt');
+      expect(_f(g, 0)['st'], fighterStyleIndex('volt'));
+      pick(g, 'p1', 'shade');
+      expect(_f(g, 0)['st'], fighterStyleIndex('shade'));
+      lock(g, 'p1');
+      expect(_f(g, 0)['lk'], isTrue);
+      pick(g, 'p1', 'brute'); // too late, quietly ignored
+      expect(_f(g, 0)['st'], fighterStyleIndex('shade'));
+    });
+
+    test('both locking in starts the match after a short beat', () {
+      final g = selecting();
+      pick(g, 'p1', 'brute');
+      lock(g, 'p1');
+      _run(g, 1);
+      expect(g.phase, 'select', reason: 'waiting for the other player');
+      lock(g, 'p2');
+      _run(g, 1);
+      expect(g.phase, 'intro');
+      expect(_f(g, 0)['mh'], 120);
+      expect(_f(g, 0)['hp'], 120);
+      expect(_f(g, 1)['mh'], 90, reason: 'seat 2 defaults to Shade');
+    });
+
+    test('running out of time uses whatever is picked', () {
+      final g = selecting();
+      pick(g, 'p2', 'volt');
+      _run(g, 16);
+      expect(g.phase, 'intro');
+      expect(_f(g, 1)['mh'], 95);
+    });
+
+    test('bad picks are refused, and you cannot pick mid-fight', () {
+      final g = selecting();
+      expect(() => pick(g, 'p1', 'dragon'),
+          throwsA(isA<InvalidActionException>()));
+      expect(() => g.onAction('p1', {'type': 'pick', 'fighter': 3}),
+          throwsA(isA<InvalidActionException>()));
+      lock(g, 'p1');
+      lock(g, 'p2');
+      _run(g, 3);
+      expect(
+          () => pick(g, 'p1', 'volt'), throwsA(isA<InvalidActionException>()));
+      expect(() => lock(g, 'p1'), throwsA(isA<InvalidActionException>()));
+    });
+
+    test('Brute is slower and tougher than Shade', () {
+      num walked(String style) {
+        final g = _fight(gap: 1.5);
+        g.setStyle(0, style);
+        final x0 = _f(g, 0)['x'] as num;
+        _hold(g, 'p1', r: true);
+        _run(g, 0.5);
+        return (_f(g, 0)['x'] as num) - x0;
+      }
+
+      expect(walked('shade'), greaterThan(walked('blaze')));
+      expect(walked('blaze'), greaterThan(walked('brute')));
+      final g = _fight();
+      g.setStyle(0, 'brute');
+      g.setStyle(1, 'shade');
+      expect(_f(g, 0)['hp'], 120);
+      expect(_f(g, 1)['hp'], 90);
+    });
+
+    test('damage follows the fighter: Brute jabs harder than Shade', () {
+      num jab(String style) {
+        final g = _fight(gap: 0.3);
+        g.setStyle(0, style);
+        _press(g, 'p1', 'punch');
+        _run(g, 0.2);
+        return 100 - (_f(g, 1)['hp'] as num);
+      }
+
+      expect(jab('brute'), closeTo(5.6, 0.01));
+      expect(jab('shade'), closeTo(4.75, 0.01));
+      expect(jab('blaze'), 5);
+    });
+
+    test('Brute throws harder than Volt', () {
+      num thrown(String style) {
+        final g = _fight(gap: 0.3);
+        g.setStyle(0, style);
+        _press(g, 'p1', 'grab');
+        _run(g, 0.3);
+        return 100 - (_f(g, 1)['hp'] as num);
+      }
+
+      expect(thrown('brute'), 16);
+      expect(thrown('volt'), 10);
+    });
+
+    test('Volt: a fast bolt for 35 meter, one in the air at a time', () {
+      final g = _fight(gap: 1.2);
+      g.setStyle(0, 'volt');
+      g.setMeter(0, 80);
+      _press(g, 'p1', 'special');
+      _run(g, 0.2);
+      final shots = g.stateFor('p1')['fireballs'] as List;
+      expect(shots.single['k'], 'bolt');
+      expect(_f(g, 0)['mt'], 45);
+      _press(g, 'p1', 'special');
+      _run(g, 0.1);
+      expect(g.stateFor('p1')['fireballs'], hasLength(1));
+      _run(g, 0.6);
+      expect(_f(g, 1)['hp'], closeTo(100 - 10 * 0.9, 0.01));
+    });
+
+    test('Shade: the shadow strike is a melee lunge that costs 40', () {
+      final g = _fight(gap: 0.8);
+      g.setStyle(0, 'shade');
+      g.setMeter(0, 40);
+      _press(g, 'p1', 'special');
+      _run(g, 0.4);
+      expect(_f(g, 0)['mt'], 8, reason: 'spent 40, then +8 for landing it');
+      expect(_f(g, 1)['hp'], lessThan(100), reason: 'it crossed the gap');
+      expect(g.stateFor('p1')['fireballs'], isEmpty);
+    });
+
+    test('Brute: the shockwave runs along the floor, so you can jump it', () {
+      final g = _fight(gap: 1.2);
+      g.setStyle(0, 'brute');
+      g.setMeter(0, 50);
+      _press(g, 'p1', 'special');
+      _run(g, 0.3);
+      final shot = (g.stateFor('p1')['fireballs'] as List).single;
+      expect(shot['k'], 'shockwave');
+      expect(shot['y'], lessThan(0.15));
+      _press(g, 'p2', 'jump');
+      _run(g, 1);
+      expect(_f(g, 1)['hp'], 100);
+    });
+
+    test('Brute: the shockwave is low, so a standing block fails', () {
+      final g = _fight(gap: 0.9);
+      g.setStyle(0, 'brute');
+      g.setMeter(0, 50);
+      _hold(g, 'p2', b: true);
+      _press(g, 'p1', 'special');
+      _run(g, 1);
+      expect(_f(g, 1)['hp'], lessThan(100));
     });
   });
 }

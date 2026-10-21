@@ -7,6 +7,9 @@ import '../../ui/bounce.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 
+/// The board sizes, named so they aren't mistaken for the AI's difficulty.
+const _sizeNames = ['Small', 'Medium', 'Large'];
+
 /// Lobby setting for Memory Match: how many cards. The host edits; everyone
 /// else sees it update.
 class MemoryLobbyOptions extends StatelessWidget {
@@ -25,7 +28,7 @@ class MemoryLobbyOptions extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Text(
-            'Difficulty',
+            'Board size',
             style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
           ),
           const SizedBox(height: 10),
@@ -39,7 +42,7 @@ class MemoryLobbyOptions extends StatelessWidget {
                   sound: Sfx.select,
                   child: ChoiceChip(
                     key: ValueKey('mode-$i'),
-                    label: Text('${mode.name} · ${mode.cards} cards'),
+                    label: Text('${_sizeNames[i]} · ${mode.cards} cards'),
                     selected: selected == i,
                     showCheckmark: false,
                     selectedColor: FunzyColors.primary,
@@ -47,7 +50,7 @@ class MemoryLobbyOptions extends StatelessWidget {
                       fontWeight: FontWeight.w700,
                       color: selected == i
                           ? FunzyColors.onAccent
-                          : Colors.white,
+                          : FunzyColors.ink,
                     ),
                     onSelected: isHost
                         ? (_) => client.setOptions({'mode': i})

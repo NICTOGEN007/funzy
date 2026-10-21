@@ -58,11 +58,20 @@ void main() {
     await host.close();
   });
 
+  /// A tall window, so the lobby builds every card (a ListView only builds
+  /// what is near the screen).
+  void tallWindow(WidgetTester tester) {
+    tester.view.physicalSize = const Size(800, 1100);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+  }
+
   Finder tile(String name) => find.widgetWithText(GameTile, name.toUpperCase());
 
   testWidgets('every game is a card; the host taps one to pick it', (
     tester,
   ) async {
+    tallWindow(tester);
     final (host, hostClient, guest) = await open(tester, showGuest: false);
     expect(find.byType(GameTile), findsNWidgets(games.length));
 

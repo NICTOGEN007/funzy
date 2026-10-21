@@ -47,6 +47,15 @@ void main() {
         (state()['fighters'] as List)[1 - (state()['me'] as int)]
             as Map<String, dynamic>;
 
+    // Both choose a fighter on the select screen and lock in.
+    expect(state()['phase'], 'select');
+    guest.session!.sendAction({'type': 'pick', 'fighter': 'brute'});
+    guest.session!.sendAction({'type': 'lock'});
+    hostUi.session!.sendAction({'type': 'lock'});
+    await until(() => state()['phase'] == 'intro', what: 'match begins');
+    expect(me()['st'], fighterStyleIndex('brute'));
+    expect(me()['mh'], 120);
+
     // Steady snapshots during the intro.
     var snapshots = 0;
     final sub = guest.session!.states.listen((_) => snapshots++);

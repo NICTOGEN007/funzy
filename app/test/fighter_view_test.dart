@@ -21,6 +21,8 @@ class _Script {
   List<int> combo = [0, 0];
   List<int> rounds = [0, 0];
   int roundWinner = -1;
+  List<int> style = [0, 1];
+  List<bool> locked = [false, false];
   final actions = <Map<String, dynamic>>[];
 
   Map<String, dynamic> stateFor(String id, List<String> ids) => {
@@ -50,6 +52,9 @@ class _Script {
           'cb': combo[i],
           'rw': rounds[i],
           'dk': false,
+          'st': style[i],
+          'mh': 100,
+          'lk': locked[i],
         },
     ],
     'fireballs': <Object>[],
@@ -304,12 +309,16 @@ void main() {
         await tester.tap(find.byKey(const ValueKey('btn-jump')));
         await tester.tap(find.byKey(const ValueKey('btn-kick')));
         await tester.tap(find.byKey(const ValueKey('btn-special')));
+        await tester.tap(find.byKey(const ValueKey('btn-grab')));
         await settle(tester);
         final presses = [
           for (final a in script.actions)
             if (a['type'] == 'press') a['btn'],
         ];
-        expect(presses, containsAll(['punch', 'jump', 'kick', 'special']));
+        expect(
+          presses,
+          containsAll(['punch', 'jump', 'kick', 'special', 'grab']),
+        );
         await closeRoom(tester, r);
       },
     );
@@ -420,8 +429,90 @@ void main() {
     }
   });
 
+  group('select', () {
+    testWidgets(
+      'shows the four fighters; tapping one picks it, lock in locks',
+      (tester) async {
+        final script = _Script()..phase = 'select';
+        final r = await openRoom(tester, 2, game: _ScriptedFighters(script));
+        await startGame(tester, r);
+        expect(find.text('CHOOSE YOUR FIGHTER'), findsOneWidget);
+        for (final s in fighterStyles) {
+          expect(find.byKey(ValueKey('fighter-card-${s.id}')), findsOneWidget);
+        }
+        expect(find.byKey(const ValueKey('select-countdown')), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('btn-punch')),
+          findsNothing,
+          reason: 'no fight controls yet',
+        );
+        script.actions.clear();
+        await tester.tap(find.byKey(const ValueKey('fighter-card-volt')));
+        await settle(tester);
+        expect(script.actions.last, {'type': 'pick', 'fighter': 'volt'});
+        await tester.tap(find.byKey(const ValueKey('lock-in')));
+        await settle(tester);
+        expect(script.actions.last, {'type': 'lock'});
+        await closeRoom(tester, r);
+      },
+    );
+
+    testWidgets('once locked you cannot pick or lock again', (tester) async {
+      final script = _Script()
+        ..phase = 'select'
+        ..locked = [true, false];
+      final r = await openRoom(tester, 2, game: _ScriptedFighters(script));
+      await startGame(tester, r);
+      expect(find.text('LOCKED IN'), findsOneWidget);
+      script.actions.clear();
+      await tester.tap(find.byKey(const ValueKey('fighter-card-brute')));
+      await tester.tap(find.byKey(const ValueKey('lock-in')));
+      await settle(tester);
+      expect(script.actions, isEmpty);
+      await closeRoom(tester, r);
+    });
+
+    testWidgets('the other player is shown on the fighter they hold', (
+      tester,
+    ) async {
+      final script = _Script()
+        ..phase = 'select'
+        ..style = [0, 3]
+        ..locked = [false, true];
+      final r = await openRoom(tester, 2, game: _ScriptedFighters(script));
+      await startGame(tester, r);
+      // The guest is seat 1 and sits on Volt, locked in; the host is seat 0.
+      expect(find.textContaining('✓'), findsOneWidget);
+      await closeRoom(tester, r);
+    });
+
+    for (final size in const [
+      Size(309, 327),
+      Size(400, 800),
+      Size(836, 386),
+      Size(900, 500),
+    ]) {
+      testWidgets('fits ${size.width.toInt()}x${size.height.toInt()}', (
+        tester,
+      ) async {
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        final r = await openRoom(
+          tester,
+          2,
+          game: _ScriptedFighters(_Script()..phase = 'select'),
+        );
+        await startGame(tester, r);
+        expect(tester.takeException(), isNull);
+        expect(find.byKey(const ValueKey('lock-in')), findsOneWidget);
+        await closeRoom(tester, r);
+      });
+    }
+  });
+
   group('landscape', () {
-    testWidgets('sideways: pad left of the stage, buttons right of it', (
+    testWidgets('sideways: the arena fills the screen, buttons float on it', (
       tester,
     ) async {
       tester.view.physicalSize = const Size(800, 380);
@@ -433,16 +524,17 @@ void main() {
       final stage = tester.getRect(find.byKey(const ValueKey('fighter-stage')));
       Offset at(String k) => tester.getCenter(find.byKey(ValueKey('btn-$k')));
       for (final k in ['left', 'right', 'down', 'jump']) {
-        expect(at(k).dx, lessThan(stage.left), reason: k);
+        expect(at(k).dx, lessThan(stage.center.dx), reason: k);
+        expect(stage.contains(at(k)), isTrue, reason: '$k floats on the arena');
       }
       for (final k in ['punch', 'kick', 'block', 'special']) {
-        expect(at(k).dx, greaterThan(stage.right), reason: k);
+        expect(at(k).dx, greaterThan(stage.center.dx), reason: k);
+        expect(stage.contains(at(k)), isTrue, reason: '$k floats on the arena');
       }
-      expect(
-        stage.height,
-        greaterThan(220),
-        reason: 'the stage gets the height',
-      );
+      final body = tester.getRect(find.byType(FighterView));
+      expect(stage.width, closeTo(body.width, 1));
+      expect(stage.height, closeTo(body.height, 1));
+      expect(stage.height, greaterThan(300), reason: 'the stage gets it all');
       await closeRoom(tester, r);
     });
 
@@ -512,8 +604,8 @@ void main() {
       expect(tester.takeException(), isNull);
       final stage = tester.getRect(find.byKey(const ValueKey('fighter-stage')));
       final screen = tester.view.physicalSize / tester.view.devicePixelRatio;
-      expect(stage.width, greaterThan(screen.width * 0.4));
-      expect(stage.height, greaterThan(screen.height * 0.55));
+      expect(stage.width, greaterThan(screen.width * 0.9));
+      expect(stage.height, greaterThan(screen.height * 0.8));
       // The pad is at the left edge of the screen and the buttons at the right.
       final left = tester.getCenter(find.byKey(const ValueKey('btn-left'))).dx;
       final punch = tester
@@ -544,11 +636,24 @@ void main() {
     await settle(tester);
     r.hostClient.startGame();
     await settle(tester);
-    // Real time: let the 2.2 s intro run.
-    await settle(tester, 2500);
     Map<String, dynamic> me() =>
         (r.hostClient.session!.latestState!['fighters'] as List).first;
+
+    // First the select screen: pick the Brute, lock in; the other player too.
+    expect(find.text('CHOOSE YOUR FIGHTER'), findsOneWidget);
+    expect(find.byKey(const ValueKey('btn-punch')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('fighter-card-brute')));
+    await settle(tester);
+    expect(me()['st'], fighterStyleIndex('brute'));
+    await tester.tap(find.byKey(const ValueKey('lock-in')));
+    r.guests.first.session!.sendAction({'type': 'lock'});
+    await settle(tester, 100);
+    expect(find.text('LOCKED IN'), findsOneWidget);
+
+    // Real time: the short beat, then the 2.2 s intro.
+    await settle(tester, 3200);
     expect(r.hostClient.session!.latestState!['phase'], 'fight');
+    expect(me()['mh'], 120, reason: 'the Brute is tougher');
     final x0 = me()['x'] as num;
 
     await tester.sendKeyDownEvent(LogicalKeyboardKey.keyD);

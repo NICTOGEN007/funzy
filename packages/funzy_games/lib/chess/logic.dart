@@ -134,6 +134,10 @@ class ChessLogic extends GameLogic {
       'takenByWhite': [..._takenByWhite],
       'takenByBlack': [..._takenByBlack],
       'plies': _plies,
+      // What a player needs to know the position exactly (all public).
+      'castle': [..._pos.castle],
+      'enPassant': _pos.enPassant,
+      'halfmove': _pos.halfmove,
     };
   }
 }

@@ -1,7 +1,6 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:funzy_core/funzy_core.dart';
 import 'package:funzy_games/funzy_games.dart';
 
@@ -9,6 +8,7 @@ import '../../audio/sfx.dart';
 import '../../ui/theme.dart';
 import '../shared/player_chip.dart';
 import '../shared/state_builder.dart';
+import '../../ui/haptics.dart';
 
 class DotsBoxesView extends StatelessWidget {
   const DotsBoxesView({super.key, required this.session});
@@ -160,7 +160,7 @@ class _DotsBodyState extends State<_DotsBody>
                             : null;
                         setState(() => _preview = null);
                         if (line == null) return;
-                        HapticFeedback.selectionClick();
+                        Haptics.selection();
                         _session.sendAction({'line': line});
                       },
                       child: AnimatedBuilder(
@@ -318,7 +318,7 @@ class DotsPainter extends CustomPainter {
     final guide = Paint()
       ..strokeCap = StrokeCap.round
       ..strokeWidth = g.step * 0.07
-      ..color = Colors.white.withValues(alpha: 0.12);
+      ..color = FunzyColors.ink.withValues(alpha: 0.1);
     for (var l = 0; l < DotsBoard.lineCount; l++) {
       final (a, b) = g.ends(l);
       final owner = lines[l];
@@ -365,7 +365,7 @@ class DotsPainter extends CustomPainter {
         canvas.drawCircle(
           g.dot(r, c),
           g.step * 0.11,
-          Paint()..color = Colors.white,
+          Paint()..color = FunzyColors.ink,
         );
       }
     }

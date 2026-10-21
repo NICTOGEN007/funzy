@@ -1,5 +1,6 @@
 library;
 
+export 'bots/bots.dart';
 export 'battleship/definition.dart';
 export 'battleship/logic.dart';
 export 'checkers/definition.dart';
@@ -14,6 +15,7 @@ export 'dotsboxes/logic.dart';
 export 'fighter/definition.dart';
 export 'fighter/logic.dart';
 export 'fighter/moves.dart';
+export 'fighter/styles.dart';
 export 'hockey/definition.dart';
 export 'hockey/logic.dart';
 export 'hockey/seats.dart';

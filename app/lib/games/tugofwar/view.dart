@@ -10,6 +10,7 @@ import 'package:funzy_games/funzy_games.dart';
 import '../../audio/sfx.dart';
 import '../../ui/theme.dart';
 import 'painter.dart';
+import '../../ui/haptics.dart';
 
 /// Taps sent per second at most. The host only counts
 /// [TugOfWar.maxTapsPerSecond]; a few spare absorb timing jitter.
@@ -99,7 +100,7 @@ class _TugOfWarViewState extends State<TugOfWarView>
       final team = s['roundWinner'] as int;
       final mine = ((s['teams'] as Map).cast<String, int>())[_me] ?? 0;
       _sfx.play(team == mine ? Sfx.win : Sfx.blocked);
-      HapticFeedback.mediumImpact();
+      Haptics.medium();
     }
     if ((s['round'] as int) != _lastRound) {
       _lastRound = s['round'] as int;
@@ -148,7 +149,7 @@ class _TugOfWarViewState extends State<TugOfWarView>
     _session.sendAction({'type': 'tap'});
     _myEffort = math.min(1, _myEffort + 0.25);
     if (at != null) _ripples.add(_Ripple(at, _now));
-    HapticFeedback.selectionClick();
+    Haptics.selection();
     _sfx.play(Sfx.tap, volume: 0.35);
   }
 
@@ -217,7 +218,7 @@ class _TugOfWarViewState extends State<TugOfWarView>
   Widget? _banner() {
     final phase = _phase;
     String? text;
-    Color color = Colors.white;
+    Color color = FunzyColors.ink;
     if (phase == 'countdown') {
       text = '${(_state['left'] as num).ceil()}';
       color = FunzyColors.gold;
@@ -239,7 +240,7 @@ class _TugOfWarViewState extends State<TugOfWarView>
         key: const ValueKey('tug-banner'),
         padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 10),
         decoration: BoxDecoration(
-          color: FunzyColors.bg.withValues(alpha: 0.78),
+          color: FunzyColors.surface.withValues(alpha: 0.92),
           borderRadius: BorderRadius.circular(999),
         ),
         child: Text(text, style: funzyDisplay(size: 34, color: color)),
@@ -287,7 +288,9 @@ class _TugOfWarViewState extends State<TugOfWarView>
                         key: const ValueKey('tug-clock'),
                         style: funzyDisplay(
                           size: 26,
-                          color: clock <= 5 ? FunzyColors.markX : Colors.white,
+                          color: clock <= 5
+                              ? FunzyColors.deep(FunzyColors.markX)
+                              : FunzyColors.ink,
                         ),
                       ),
                     ],

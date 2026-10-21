@@ -1,7 +1,6 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:funzy_core/funzy_core.dart';
 import 'package:funzy_games/funzy_games.dart';
 
@@ -10,6 +9,7 @@ import '../../ui/theme.dart';
 import '../shared/player_chip.dart';
 import '../shared/state_builder.dart';
 import 'painter.dart';
+import '../../ui/haptics.dart';
 
 // The theme's buttons are full width and 58 tall; these sit in small panels.
 final _compact = OutlinedButton.styleFrom(
@@ -172,10 +172,10 @@ class _BattleshipBodyState extends State<_BattleshipBody>
       _horizontal,
     );
     if (cells == null || cells.any(_taken().contains)) {
-      HapticFeedback.heavyImpact();
+      Haptics.heavy();
       return;
     }
-    HapticFeedback.selectionClick();
+    Haptics.selection();
     setState(() {
       _placed[ship] = _Placed(cell ~/ 10, cell % 10, _horizontal);
       _selectedShip = _nextUnplaced();
@@ -216,7 +216,7 @@ class _BattleshipBodyState extends State<_BattleshipBody>
   void _fire() {
     final cell = _target;
     if (cell == null || !_myTurn) return;
-    HapticFeedback.mediumImpact();
+    Haptics.medium();
     _session.sendAction({'type': 'fire', 'cell': cell});
   }
 
@@ -332,7 +332,7 @@ class _BattleshipBodyState extends State<_BattleshipBody>
                         fontSize: 12,
                         color: _selectedShip == i
                             ? FunzyColors.onAccent
-                            : Colors.white,
+                            : FunzyColors.ink,
                       ),
                       onSelected: _placed.containsKey(i)
                           ? null

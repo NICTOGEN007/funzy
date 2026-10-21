@@ -1,7 +1,6 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:funzy_core/funzy_core.dart';
 
 import '../../audio/sfx.dart';
@@ -10,6 +9,7 @@ import '../shared/player_chip.dart';
 import '../shared/state_builder.dart';
 import 'painter.dart';
 import 'pieces.dart';
+import '../../ui/haptics.dart';
 
 class ChessView extends StatelessWidget {
   const ChessView({super.key, required this.session});
@@ -118,7 +118,7 @@ class _ChessBodyState extends State<_ChessBody>
     if (sq == null) return;
     final from = _selected;
     if (from != null && _moves.any((m) => m[0] == from && m[1] == sq)) {
-      HapticFeedback.selectionClick();
+      Haptics.selection();
       if (_isPromotion(from, sq)) {
         setState(() => _promoting = (from, sq));
       } else {

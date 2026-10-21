@@ -12,6 +12,7 @@ import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../snakesladders/confetti.dart';
 import 'painter.dart';
+import '../../ui/haptics.dart';
 
 const _pad = 8.0;
 
@@ -139,12 +140,12 @@ class _SnakeBattleViewState extends State<SnakeBattleView>
       switch (e['k']) {
         case 'eat':
           _sfx.play(Sfx.eat, volume: mine ? 1 : 0.35);
-          if (mine) HapticFeedback.selectionClick();
+          if (mine) Haptics.selection();
         case 'die':
           final at = _centre(e['c'] as int);
           _scene.bursts.add(SnakeBurst(at.dx, at.dy, _colorOf(id)));
           _sfx.play(Sfx.crash, volume: mine ? 1 : 0.55);
-          if (mine) HapticFeedback.heavyImpact();
+          if (mine) Haptics.heavy();
         case 'time':
           _sfx.play(Sfx.beep);
       }

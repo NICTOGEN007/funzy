@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:funzy_core/funzy_core.dart';
 
 import '../../ui/theme.dart';
+import '../../ui/clay.dart';
+import '../../ui/haptics.dart';
 
 const _lines = [
   [0, 1, 2],
@@ -89,14 +90,10 @@ class TicTacToeView extends StatelessWidget {
                         return Center(
                           child: SizedBox.square(
                             dimension: side,
-                            child: Container(
-                              padding: EdgeInsets.all(compact ? 6 : 12),
-                              decoration: BoxDecoration(
-                                color: FunzyColors.surface,
-                                borderRadius: BorderRadius.circular(
-                                  compact ? 18 : 28,
-                                ),
-                              ),
+                            child: Clay(
+                              padding: EdgeInsets.all(compact ? 8 : 14),
+                              radius: compact ? 20 : 30,
+                              depth: compact ? 6 : 9,
                               child: GridView.count(
                                 crossAxisCount: 3,
                                 mainAxisSpacing: compact ? 6 : 10,
@@ -114,7 +111,7 @@ class TicTacToeView extends StatelessWidget {
                                       dim: win != null && !win.contains(i),
                                       onTap: turn == me && board[i] == null
                                           ? () {
-                                              HapticFeedback.selectionClick();
+                                              Haptics.selection();
                                               session.sendAction({'cell': i});
                                             }
                                           : null,
@@ -175,19 +172,16 @@ class _SideChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = mark == 'X' ? FunzyColors.markX : FunzyColors.markO;
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 200),
+    return Clay(
+      color: active
+          ? Color.lerp(FunzyColors.surface, color, 0.3)!
+          : FunzyColors.surface,
+      radius: 18,
+      depth: active ? 4 : 6,
+      inset: active,
       padding: EdgeInsets.symmetric(
         horizontal: compact ? 8 : 14,
         vertical: compact ? 6 : 12,
-      ),
-      decoration: BoxDecoration(
-        color: active ? color.withValues(alpha: 0.18) : FunzyColors.surface,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: active ? color : Colors.transparent,
-          width: 2,
-        ),
       ),
       child: Row(
         children: [
@@ -229,30 +223,37 @@ class _Cell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = mark == 'X' ? FunzyColors.markX : FunzyColors.markO;
-    return Material(
+    return Clay(
       color: highlight
-          ? FunzyColors.gold.withValues(alpha: 0.22)
+          ? Color.lerp(FunzyColors.surfaceHigh, FunzyColors.gold, 0.55)!
           : FunzyColors.surfaceHigh,
-      borderRadius: BorderRadius.circular(18),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(18),
-        onTap: onTap,
-        child: mark == null
-            ? null
-            : Padding(
-                padding: const EdgeInsets.all(22),
-                // Keyed on the mark so it animates in once, when placed.
-                child: TweenAnimationBuilder<double>(
-                  key: ValueKey(mark),
-                  tween: Tween(begin: 0, end: 1),
-                  duration: const Duration(milliseconds: 260),
-                  curve: Curves.easeOutBack,
-                  builder: (context, t, _) => Opacity(
-                    opacity: dim ? 0.35 : 1,
-                    child: CustomPaint(painter: _MarkPainter(mark!, color, t)),
+      radius: 18,
+      depth: 5,
+      inset: !highlight,
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(18),
+          onTap: onTap,
+          child: mark == null
+              ? null
+              : Padding(
+                  padding: const EdgeInsets.all(22),
+                  // Keyed on the mark so it animates in once, when placed.
+                  child: TweenAnimationBuilder<double>(
+                    key: ValueKey(mark),
+                    tween: Tween(begin: 0, end: 1),
+                    duration: const Duration(milliseconds: 260),
+                    curve: Curves.easeOutBack,
+                    builder: (context, t, _) => Opacity(
+                      opacity: dim ? 0.35 : 1,
+                      child: CustomPaint(
+                        painter: _MarkPainter(mark!, color, t),
+                      ),
+                    ),
                   ),
                 ),
-              ),
+        ),
       ),
     );
   }

@@ -22,6 +22,10 @@ class FighterMove {
     this.knockdown = false,
     this.air = false,
     this.lunge = 0,
+    this.grab = false,
+    this.speed = 0,
+    this.projY = 0.3,
+    this.projHalf = 0.07,
     this.chain = const {},
   });
 
@@ -45,6 +49,15 @@ class FighterMove {
 
   /// Forward speed while the attack is starting and active.
   final double lunge;
+
+  /// A projectile special when above zero: how fast the shot travels
+  /// (units/s), how high off the floor it flies and how wide it is beyond
+  /// the body it hits.
+  final double speed, projY, projHalf;
+
+  /// A throw: beats blocking, needs both fighters on the ground, and does its
+  /// work in the logic rather than through the usual hit pipeline.
+  final bool grab;
 
   /// Button -> next move, once this one has connected. This is what makes
   /// a combo: each link has to be pressed after the last one landed.
@@ -176,7 +189,63 @@ const fighterMoves = <String, FighterMove>{
     blockstun: 0.14,
     air: true,
   ),
-  // Cast, then a projectile does the damage (see the logic).
+  // Short reach, slow to recover when it misses: the price for beating a block.
+  'throw': FighterMove(
+    'throw',
+    startup: 0.1,
+    active: 0.06,
+    recovery: 0.36,
+    damage: 0,
+    reach: 0.26,
+    grab: true,
+  ),
+  // Specials. The projectiles are cast, then do the damage (see the logic).
+  'bolt': FighterMove(
+    'bolt',
+    startup: 0.1,
+    active: 0,
+    recovery: 0.22,
+    damage: 10,
+    reach: 0,
+    hitstun: 0.28,
+    blockstun: 0.14,
+    chip: 1.5,
+    push: 0.1,
+    speed: 3.6,
+    projHalf: 0.05,
+  ),
+  // A low wave along the floor: crouch-block it or jump it.
+  'shockwave': FighterMove(
+    'shockwave',
+    startup: 0.2,
+    active: 0,
+    recovery: 0.4,
+    damage: 11,
+    reach: 0,
+    level: HitLevel.low,
+    knockdown: true,
+    blockstun: 0.18,
+    chip: 1.5,
+    push: 0.12,
+    speed: 1.7,
+    projY: 0.07,
+    projHalf: 0.1,
+  ),
+  'shadowStrike': FighterMove(
+    'shadowStrike',
+    startup: 0.12,
+    active: 0.1,
+    recovery: 0.3,
+    damage: 10,
+    reach: 0.58,
+    y0: 0.2,
+    y1: 0.6,
+    hitstun: 0.3,
+    blockstun: 0.16,
+    chip: 1.5,
+    push: 0.12,
+    lunge: 4.2,
+  ),
   'fireball': FighterMove(
     'fireball',
     startup: 0.14,
@@ -188,5 +257,6 @@ const fighterMoves = <String, FighterMove>{
     blockstun: 0.16,
     chip: 1.5,
     push: 0.12,
+    speed: 2.4,
   ),
 };

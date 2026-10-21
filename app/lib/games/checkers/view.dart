@@ -1,7 +1,6 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:funzy_core/funzy_core.dart';
 
 import '../../audio/sfx.dart';
@@ -9,6 +8,7 @@ import '../../ui/theme.dart';
 import '../shared/player_chip.dart';
 import '../shared/state_builder.dart';
 import 'painter.dart';
+import '../../ui/haptics.dart';
 
 class CheckersView extends StatelessWidget {
   const CheckersView({super.key, required this.session});
@@ -120,7 +120,7 @@ class _CheckersBodyState extends State<_CheckersBody>
     if (sq == null) return;
     final selected = _selected;
     if (selected != null && _moves.any((m) => m[0] == selected && m[1] == sq)) {
-      HapticFeedback.selectionClick();
+      Haptics.selection();
       setState(() => _selected = null);
       _session.sendAction({'from': selected, 'to': sq});
       return;

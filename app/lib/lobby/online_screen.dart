@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../audio/sfx.dart';
 import '../net/relay_config.dart';
 import '../ui/bounce.dart';
+import '../ui/clay.dart';
 import '../ui/theme.dart';
 import '../ui/widgets.dart';
 import 'room_controller.dart';
@@ -260,19 +261,22 @@ class _OnlineScreenState extends State<OnlineScreen> {
               Row(
                 children: [
                   Expanded(
-                    child: TextField(
-                      key: const Key('onlineCode'),
-                      controller: _code,
-                      inputFormatters: [LengthLimitingTextInputFormatter(6)],
-                      textCapitalization: TextCapitalization.characters,
-                      textAlign: TextAlign.center,
-                      onSubmitted: (_) => _join(selected.uri),
-                      style: const TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 6,
+                    child: ClayWell(
+                      height: 58,
+                      child: TextField(
+                        key: const Key('onlineCode'),
+                        controller: _code,
+                        inputFormatters: [LengthLimitingTextInputFormatter(6)],
+                        textCapitalization: TextCapitalization.characters,
+                        textAlign: TextAlign.center,
+                        onSubmitted: (_) => _join(selected.uri),
+                        style: const TextStyle(
+                          fontSize: 22,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 6,
+                        ),
+                        decoration: clayFieldDecoration(hintText: 'ABC123'),
                       ),
-                      decoration: const InputDecoration(hintText: 'ABC123'),
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -331,13 +335,13 @@ class _ServerCard extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 10),
       child: FunzyCard(
         onTap: onTap,
-        borderColor: selected ? FunzyColors.primary : null,
-        color: up ? null : FunzyColors.surface.withValues(alpha: 0.6),
+        borderColor: selected ? FunzyColors.primaryDeep : null,
+        color: up ? null : FunzyColors.surfaceHigh.withValues(alpha: 0.6),
         child: Row(
           children: [
             Icon(
               up ? Icons.dns_rounded : Icons.cloud_off_rounded,
-              color: up ? FunzyColors.primary : FunzyColors.textMuted,
+              color: up ? FunzyColors.primaryDeep : FunzyColors.textMuted,
             ),
             const SizedBox(width: 14),
             Expanded(
@@ -371,10 +375,7 @@ class _ServerCard extends StatelessWidget {
                 icon: const Icon(Icons.close_rounded),
               )
             else if (selected)
-              const Icon(
-                Icons.check_circle_rounded,
-                color: FunzyColors.primary,
-              ),
+              Icon(Icons.check_circle_rounded, color: FunzyColors.primaryDeep),
           ],
         ),
       ),
@@ -393,7 +394,7 @@ class _Note extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: FunzyCard(
-        color: FunzyColors.surface.withValues(alpha: 0.6),
+        color: FunzyColors.surfaceHigh.withValues(alpha: 0.6),
         child: Row(
           children: [
             Icon(icon, color: FunzyColors.textMuted),
@@ -431,13 +432,16 @@ class _AddServerDialogState extends State<_AddServerDialog> {
   Widget build(BuildContext context) {
     return AlertDialog(
       title: const Text('Add a server'),
-      content: TextField(
-        key: const Key('serverAddress'),
-        controller: _controller,
-        autofocus: true,
-        keyboardType: TextInputType.url,
-        decoration: const InputDecoration(hintText: 'relay.example.com'),
-        onSubmitted: (v) => Navigator.pop(context, v),
+      content: ClayWell(
+        height: 56,
+        child: TextField(
+          key: const Key('serverAddress'),
+          controller: _controller,
+          autofocus: true,
+          keyboardType: TextInputType.url,
+          decoration: clayFieldDecoration(hintText: 'relay.example.com'),
+          onSubmitted: (v) => Navigator.pop(context, v),
+        ),
       ),
       actions: [
         TextButton(

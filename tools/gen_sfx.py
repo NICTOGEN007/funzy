@@ -351,6 +351,36 @@ def cheer():
     return out
 
 
+def dash():
+    """Quick burst: a short whoosh rising in pitch."""
+    n = int(RATE * 0.14)
+    air, prev = [], 0.0
+    for i in range(n):
+        u = i / n
+        prev = prev + (0.3 + 0.5 * u) * (rng.uniform(-1, 1) - prev)
+        air.append(prev * math.sin(math.pi * u) ** 1.2)
+    return mix(air, sweep(300, 700, 0.12, 8, harmonics=((1, 0.4),)))
+
+
+def grab():
+    """Meaty grab: a dull thump with cloth rustle."""
+    return mix(noise_burst(0.08, 30, 0.2),
+               sweep(150, 70, 0.14, 12, harmonics=((1, 1.0), (2, 0.4))))
+
+
+def parry():
+    """Bright metallic clang: a perfect deflect."""
+    return mix(noise_burst(0.02, 90, 0.7),
+               tone(1480, 0.35, 9, ((1, 1.0), (2.76, 0.6), (5.4, 0.4)),
+                    attack=0.0005),
+               tone(880, 0.25, 12, ((1, 0.8), (2.4, 0.5))))
+
+
+def jump():
+    """Light hop: a quick rising chirp."""
+    return sweep(280, 520, 0.12, 9, harmonics=((1, 1.0), (2, 0.2)))
+
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     for name, fn in [("roll", dice_roll), ("land", land), ("step", step),
@@ -365,5 +395,6 @@ if __name__ == "__main__":
                      ("start", start), ("hockeyHit", hockey_hit),
                      ("hockeyWall", hockey_wall), ("hockeyPost", hockey_post),
                      ("hockeyBump", hockey_bump), ("hockeyGoal", hockey_goal),
-                     ("cheer", cheer)]:
+                     ("cheer", cheer), ("dash", dash), ("grab", grab),
+                     ("parry", parry), ("jump", jump)]:
         save(name, fn())

@@ -3,7 +3,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
-import 'package:flutter/services.dart';
 import 'package:funzy_core/funzy_core.dart';
 import 'package:funzy_games/funzy_games.dart';
 
@@ -11,6 +10,7 @@ import '../../audio/sfx.dart';
 import '../../ui/theme.dart';
 import '../snakesladders/confetti.dart';
 import 'painter.dart';
+import '../../ui/haptics.dart';
 
 const _h = HockeyTable.height;
 
@@ -147,7 +147,7 @@ class _HockeyViewState extends State<HockeyView>
           _ring(x, y, color, 0.08 + 0.12 * power);
           _scene.puckFlash = 1;
           _shake(0.15 + 0.45 * power);
-          if (team == myTeam) HapticFeedback.lightImpact();
+          if (team == myTeam) Haptics.light();
         case 'wall': // puck on a rail
           if (_now - _wallSfxAt > 0.05) {
             _wallSfxAt = _now;
@@ -175,22 +175,18 @@ class _HockeyViewState extends State<HockeyView>
           _sparks(x, y, FunzyColors.gold, 12, 1.1, away: _awayFromRail(x, y));
           _ring(x, y, FunzyColors.gold, 0.12);
           _shake(0.3);
-          HapticFeedback.selectionClick();
+          Haptics.selection();
         case 'bump': // a mallet against a wall or its team-mate
           if (power > 0.3) {
             _sfx.play(Sfx.hockeyBump, volume: 0.3 + 0.4 * power);
             _ring(x, y, color, 0.06 + 0.05 * power);
             _sparks(x, y, color, 4, 0.5);
-            if (team == myTeam) HapticFeedback.selectionClick();
+            if (team == myTeam) Haptics.selection();
           }
         case 'goal':
           final scorer = team;
           _sfx.play(Sfx.hockeyGoal);
-          Future<void>.delayed(
-            const Duration(milliseconds: 250),
-            () => _sfx.play(Sfx.cheer, volume: 0.8),
-          );
-          HapticFeedback.heavyImpact();
+          Haptics.heavy();
           // A fountain from the goal mouth, and rings rippling out of it.
           final c = hockeyTeamColor(scorer);
           _sparks(x, y, c, 34, 1.9, away: _awayFromRail(x, y), spread: 1.5);

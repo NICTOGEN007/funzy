@@ -2,11 +2,12 @@ import 'package:flutter/material.dart';
 
 import '../audio/sfx.dart';
 import '../ui/bounce.dart';
+import '../ui/clay.dart';
 import '../ui/theme.dart';
 
-/// A game's card in the lobby's picker: a flat colour with the game's artwork
-/// behind a chunky title and accent bar, the player count at the bottom and an
-/// optional sticker. It pops in when the lobby opens and squishes when tapped.
+/// A game's card in the lobby's picker: a raised clay frame holding a pressed-in
+/// window of the game's colour, with its artwork behind a chunky title and
+/// accent bar, the player count at the bottom and an optional sticker. It pops in when the lobby opens and squishes when tapped.
 class GameTile extends StatefulWidget {
   const GameTile({
     super.key,
@@ -110,27 +111,22 @@ class _GameTileState extends State<GameTile> with TickerProviderStateMixin {
     );
 
     final selected = widget.selected;
-    Widget card = AnimatedContainer(
+    Widget card = TweenAnimationBuilder<double>(
+      tween: Tween(end: selected ? 1.0 : 0.0),
       duration: const Duration(milliseconds: 260),
       curve: Curves.easeOutCubic,
-      padding: const EdgeInsets.all(5),
-      decoration: BoxDecoration(
-        color: FunzyColors.surface,
-        borderRadius: BorderRadius.circular(36),
-        border: Border.all(
-          color: selected ? FunzyColors.primary : FunzyColors.surfaceHigh,
-          width: 3,
+      builder: (context, lift, child) => Transform.translate(
+        offset: Offset(0, -4 * lift),
+        child: Clay(
+          radius: 36,
+          depth: 9 + 3 * lift,
+          color: Color.lerp(FunzyColors.surface, FunzyColors.primary, lift)!,
+          padding: const EdgeInsets.all(7),
+          child: child,
         ),
-        boxShadow: [
-          if (selected)
-            BoxShadow(
-              color: FunzyColors.primary.withValues(alpha: 0.35),
-              blurRadius: 22,
-            ),
-        ],
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(30),
+        borderRadius: BorderRadius.circular(29),
         child: Stack(
           fit: StackFit.expand,
           children: [
@@ -168,23 +164,21 @@ class _GameTileState extends State<GameTile> with TickerProviderStateMixin {
                           Expanded(
                             child: Align(
                               alignment: Alignment.centerLeft,
-                              child: Container(
+                              child: Clay(
+                                radius: 20,
+                                depth: 3,
                                 padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
+                                  horizontal: 11,
                                   vertical: 4,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: Colors.black.withValues(alpha: 0.55),
-                                  borderRadius: BorderRadius.circular(20),
                                 ),
                                 child: Text(
                                   widget.hint,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
-                                    color: Colors.white,
+                                    color: FunzyColors.ink,
                                     fontSize: 12,
-                                    fontWeight: FontWeight.w700,
+                                    fontWeight: FontWeight.w800,
                                   ),
                                 ),
                               ),
@@ -195,14 +189,11 @@ class _GameTileState extends State<GameTile> with TickerProviderStateMixin {
                             scale: selected ? 1 : 0,
                             duration: const Duration(milliseconds: 360),
                             curve: Curves.elasticOut,
-                            child: Container(
-                              width: 28,
-                              height: 28,
-                              decoration: const BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: FunzyColors.primary,
-                              ),
-                              child: const Icon(
+                            child: const Clay.circle(
+                              size: 30,
+                              depth: 4,
+                              color: FunzyColors.primary,
+                              child: Icon(
                                 Icons.check_rounded,
                                 size: 20,
                                 color: FunzyColors.onAccent,
@@ -222,23 +213,32 @@ class _GameTileState extends State<GameTile> with TickerProviderStateMixin {
                 right: 6,
                 child: Transform.rotate(
                   angle: 0.2,
-                  child: Container(
+                  child: Clay(
+                    color: FunzyColors.markX,
+                    radius: 14,
+                    depth: 3,
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 7,
+                      horizontal: 8,
                       vertical: 2,
                     ),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFF3D5A),
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: Colors.white, width: 2),
-                    ),
-                    child: Text(
-                      widget.badge!,
-                      style: funzyDisplay(size: 12.5, color: Colors.white),
-                    ),
+                    child: Text(widget.badge!, style: funzyDisplay(size: 12.5)),
                   ),
                 ),
               ),
+            // The window is a dent in the frame: shade just inside its edge.
+            const Positioned.fill(
+              child: IgnorePointer(
+                child: CustomPaint(
+                  painter: ClayPainter(
+                    radius: 29,
+                    depth: 7,
+                    inset: true,
+                    shadows: false,
+                    fill: false,
+                  ),
+                ),
+              ),
+            ),
             if (widget.onTap != null)
               Positioned.fill(
                 child: Material(

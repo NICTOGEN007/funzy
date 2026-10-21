@@ -60,7 +60,9 @@ class FighterLobbyOptions extends StatelessWidget {
                     selectedColor: FunzyColors.primary,
                     labelStyle: TextStyle(
                       fontWeight: FontWeight.w700,
-                      color: rounds == n ? FunzyColors.onAccent : Colors.white,
+                      color: rounds == n
+                          ? FunzyColors.onAccent
+                          : FunzyColors.ink,
                     ),
                     onSelected: isHost
                         ? (_) => client.setOptions({'roundsToWin': n})

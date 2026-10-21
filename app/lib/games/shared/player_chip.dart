@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:funzy_core/funzy_core.dart';
 
+import '../../ui/clay.dart';
 import '../../ui/theme.dart';
 
 /// A rounded name tag: a colour dot, the name and an optional score. The
@@ -25,17 +26,14 @@ class PlayerChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 200),
+    return Clay(
+      color: active
+          ? Color.lerp(FunzyColors.surface, color, 0.3)!
+          : FunzyColors.surface,
+      radius: 999,
+      depth: active ? 4 : 6,
+      inset: active,
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: BoxDecoration(
-        color: active ? color.withValues(alpha: 0.2) : FunzyColors.surface,
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(
-          color: active ? color : Colors.transparent,
-          width: 2,
-        ),
-      ),
       child: Opacity(
         opacity: dim ? 0.4 : 1,
         child: Row(
@@ -62,7 +60,7 @@ class PlayerChip extends StatelessWidget {
               Text(
                 '$score',
                 key: ValueKey('score-$name'),
-                style: funzyDisplay(size: 18, color: color),
+                style: funzyDisplay(size: 18, color: FunzyColors.deep(color)),
               ),
             ],
           ],

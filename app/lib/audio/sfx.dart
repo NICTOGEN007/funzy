@@ -39,6 +39,10 @@ enum Sfx {
   hockeyBump,
   hockeyGoal,
   cheer,
+  dash,
+  grab,
+  parry,
+  jump,
 }
 
 /// Plays short sound effects. Audio is best-effort: if the platform engine
@@ -51,6 +55,9 @@ class SfxService {
 
   /// Player-controlled mute (speaker button in the game screen).
   final ValueNotifier<bool> muted = ValueNotifier(false);
+
+  /// How loud everything is, 0..1 (the Settings slider).
+  final ValueNotifier<double> masterVolume = ValueNotifier(1);
 
   /// Tests switch this off so no native audio engine is touched.
   bool enabled = true;
@@ -87,7 +94,10 @@ class SfxService {
     final source = _sources[sfx];
     if (source == null) return;
     try {
-      final handle = SoLoud.instance.play(source, volume: volume);
+      final handle = SoLoud.instance.play(
+        source,
+        volume: volume * masterVolume.value,
+      );
       if (speed != 1) SoLoud.instance.setRelativePlaySpeed(handle, speed);
     } catch (e) {
       debugPrint('Could not play $sfx: $e');

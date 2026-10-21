@@ -132,9 +132,9 @@ class HockeyPainter extends CustomPainter {
           Offset.zero,
           Offset(0, _h * s),
           [
-            Color.alphaBlend(theirs.withValues(alpha: 0.07), FunzyColors.bg),
+            Color.alphaBlend(theirs.withValues(alpha: 0.07), FunzyColors.stage),
             const Color(0xFF0B0B0E),
-            Color.alphaBlend(mine.withValues(alpha: 0.07), FunzyColors.bg),
+            Color.alphaBlend(mine.withValues(alpha: 0.07), FunzyColors.stage),
           ],
           const [0, 0.5, 1],
         ),

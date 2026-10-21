@@ -1,13 +1,17 @@
-import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import 'dart:math' as math;
 
+import 'package:flutter/material.dart';
+
+import '../../ui/clay.dart';
 import '../../ui/theme.dart';
+import '../../ui/haptics.dart';
 
 /// Which half of the controls to build.
 enum FighterPad { both, dpad, buttons }
 
-/// Touch controls: a direction pad on the left and four buttons on the
-/// right. Each button is its own pointer listener, so you can hold a
+/// Touch controls: a direction pad on the left and five buttons on the
+/// right (punch, kick, block, special and grab); a quick double-tap on left or
+/// right dashes. Each button is its own pointer listener, so you can hold a
 /// direction with one thumb and tap attacks with the other.
 class FighterControls extends StatelessWidget {
   const FighterControls({
@@ -21,7 +25,7 @@ class FighterControls extends StatelessWidget {
   /// [dir] is `l`, `r`, `d` or `b` (block); [down] is whether it is held.
   final void Function(String dir, bool down) onHold;
 
-  /// `jump`, `punch`, `kick` or `special`.
+  /// `jump`, `punch`, `kick`, `special` or `grab`.
   final void Function(String btn) onPress;
 
   /// Landscape puts the pad and the buttons either side of the stage, so each
@@ -33,7 +37,7 @@ class FighterControls extends StatelessWidget {
 
   /// Space the left and right halves take up for buttons of diameter [s].
   static double dpadWidth(double s) => 3 * s + 2 * _gap + 2 * _inset;
-  static double buttonsWidth(double s) => 2 * s + _gap + 2 * _inset;
+  static double buttonsWidth(double s) => 3 * s + 2 * _gap + 2 * _inset;
 
   static const _gap = 8.0;
   static const _inset = 14.0;
@@ -43,8 +47,12 @@ class FighterControls extends StatelessWidget {
     final fixed = size;
     if (fixed != null) return _layout(fixed);
     return LayoutBuilder(
-      builder: (context, box) =>
-          _layout(((box.maxHeight - 24) / 2).clamp(36.0, 64.0)),
+      builder: (context, box) {
+        // Both halves have to fit across with room between them.
+        final fitW = (box.maxWidth - 2 * _inset - 4 * _gap - 12) / 6;
+        final fitH = (box.maxHeight - 24) / 2;
+        return _layout(math.min(fitH.clamp(36.0, 64.0), math.max(30.0, fitW)));
+      },
     );
   }
 
@@ -61,7 +69,7 @@ class FighterControls extends StatelessWidget {
       size: s,
       color: color ?? FunzyColors.surfaceHigh,
       onDown: () {
-        HapticFeedback.selectionClick();
+        Haptics.selection();
         if (hold != null) onHold(hold, true);
         if (press != null) onPress(press);
       },
@@ -69,7 +77,7 @@ class FighterControls extends StatelessWidget {
       child: face,
     );
     Widget arrow(IconData icon) =>
-        Icon(icon, size: s * 0.62, color: Colors.white);
+        Icon(icon, size: s * 0.62, color: FunzyColors.ink);
     Widget label(String text, Color c) => Text(
       text,
       style: TextStyle(
@@ -125,7 +133,7 @@ class FighterControls extends StatelessWidget {
       ),
     );
     final buttons = SizedBox(
-      width: 2 * s + gap,
+      width: 3 * s + 2 * gap,
       height: 2 * s + gap,
       child: Stack(
         children: [
@@ -167,6 +175,17 @@ class FighterControls extends StatelessWidget {
               label('SPECIAL', FunzyColors.onAccent),
               press: 'special',
               color: FunzyColors.primary,
+            ),
+          ),
+          // Beats a block; the others beat it.
+          Positioned(
+            left: 2 * (s + gap),
+            top: (s + gap) / 2,
+            child: button(
+              'grab',
+              label('GRAB', FunzyColors.onAccent),
+              press: 'grab',
+              color: const Color(0xFFB388FF),
             ),
           ),
         ],
@@ -249,24 +268,12 @@ class _PadButtonState extends State<_PadButton> {
       child: AnimatedScale(
         scale: pressed ? 0.9 : 1,
         duration: const Duration(milliseconds: 60),
-        child: Container(
-          width: widget.size,
-          height: widget.size,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: pressed
-                ? Color.lerp(widget.color, Colors.white, 0.35)
-                : widget.color,
-            boxShadow: [
-              if (widget.color != FunzyColors.surfaceHigh)
-                BoxShadow(
-                  color: widget.color.withValues(alpha: pressed ? 0.7 : 0.3),
-                  blurRadius: pressed ? 18 : 10,
-                ),
-            ],
-          ),
-          child: widget.child,
+        child: Clay.circle(
+          size: widget.size,
+          depth: widget.size * 0.11,
+          inset: pressed,
+          color: widget.color,
+          child: Center(child: widget.child),
         ),
       ),
     );

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../audio/sfx.dart';
 import 'bounce.dart';
+import 'clay.dart';
 import 'theme.dart';
 
 /// Flat-background [Scaffold] shared by every screen.
@@ -38,10 +39,13 @@ class FunzyScaffold extends StatelessWidget {
               // Every app bar button squishes when pressed; "back" has its own sound.
               actions: actions == null
                   ? null
-                  : [for (final a in actions!) Bounce(child: a)],
+                  : [
+                      for (final a in actions!) Bounce(child: _puck(a)),
+                      const SizedBox(width: 8),
+                    ],
               leading: leading == null
                   ? null
-                  : Bounce(sound: Sfx.back, child: leading!),
+                  : Bounce(sound: Sfx.back, child: _puck(leading!)),
             ),
       body: SafeArea(child: body),
       bottomNavigationBar: bottom == null
@@ -56,7 +60,14 @@ class FunzyScaffold extends StatelessWidget {
   }
 }
 
-/// Rounded surface used for grouped content.
+/// An app bar button sitting on a little round lump of clay.
+Widget _puck(Widget button) => Padding(
+  padding: const EdgeInsets.all(5),
+  child: Clay.circle(size: 42, depth: 4, child: Center(child: button)),
+);
+
+/// A raised lump of clay for grouped content. [borderColor] puts a candy ring
+/// round it (the result panel, a picked server).
 class FunzyCard extends StatelessWidget {
   const FunzyCard({
     super.key,
@@ -77,17 +88,19 @@ class FunzyCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(funzyCardRadius),
-      side: borderColor == null
-          ? BorderSide.none
-          : BorderSide(color: borderColor!, width: 3),
     );
-    final card = Material(
-      color: color ?? FunzyColors.surface,
-      shape: shape,
-      child: InkWell(
-        customBorder: shape,
-        onTap: onTap,
-        child: Padding(padding: padding, child: child),
+    final card = CustomPaint(
+      painter: ClayPainter(
+        color: color ?? FunzyColors.surface,
+        ring: borderColor,
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          customBorder: shape,
+          onTap: onTap,
+          child: Padding(padding: padding, child: child),
+        ),
       ),
     );
     return onTap == null ? card : Bounce(scale: 0.97, child: card);
@@ -103,16 +116,16 @@ class SectionLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 20, 4, 8),
+      padding: const EdgeInsets.fromLTRB(6, 22, 4, 10),
       child: Row(
         children: [
           Expanded(
             child: Text(
-              text.toUpperCase(),
+              text,
               style: funzyDisplay(
-                size: 15,
+                size: 18,
                 color: FunzyColors.textMuted,
-                letterSpacing: 1.3,
+                letterSpacing: 0.3,
               ),
             ),
           ),
@@ -139,17 +152,14 @@ class PlayerAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final initial = name.trim().isEmpty ? '?' : name.trim()[0].toUpperCase();
-    return Container(
-      width: size,
-      height: size,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-      child: Text(
-        initial,
-        style: TextStyle(
-          color: FunzyColors.onAccent,
-          fontSize: size * 0.45,
-          fontWeight: FontWeight.w800,
+    return Clay.circle(
+      color: color,
+      size: size,
+      depth: size * 0.1,
+      child: Center(
+        child: Text(
+          initial,
+          style: funzyDisplay(size: size * 0.46, color: FunzyColors.onAccent),
         ),
       ),
     );

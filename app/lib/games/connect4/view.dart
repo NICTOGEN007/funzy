@@ -1,7 +1,6 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:funzy_core/funzy_core.dart';
 import 'package:funzy_games/funzy_games.dart';
 
@@ -9,6 +8,7 @@ import '../../audio/sfx.dart';
 import '../../ui/theme.dart';
 import '../shared/player_chip.dart';
 import '../shared/state_builder.dart';
+import '../../ui/haptics.dart';
 
 const connect4Blue = Color(0xFF2B50D6);
 const _firstColor = FunzyColors.markX;
@@ -175,7 +175,7 @@ class _Connect4BodyState extends State<_Connect4Body>
                         final col = _colAt(e.localPosition, cell);
                         setState(() => _hoverCol = null);
                         if (col == null || !_myTurn || _full(col)) return;
-                        HapticFeedback.selectionClick();
+                        Haptics.selection();
                         _session.sendAction({'col': col});
                       },
                       child: AnimatedBuilder(

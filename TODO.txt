@@ -8,3 +8,6 @@ Claude: remind the user of anything still open here before a release build.
 [ ] Test online play on two real phones (one on mobile data): a full game, a rematch, and a hockey/fighters feel check for the extra relay latency
 [ ] Later: let a host phone reconnect to the relay and keep its room after a network blip
 [ ] Later: keep a backgrounded host phone alive (Android foreground service) so online rooms don't close
+[ ] Playtest the new Funzy Fighters on real phones (full-screen layout, dash/throw/parry timing, character balance in packages/funzy_games/lib/fighter/styles.dart and moves.dart, feel of local prediction over the relay)
+[ ] Playtest the bots on a phone (all thirteen games): is Easy beatable but not dumb, is Hard fair, are the thinking pauses right, does Hard chess feel strong enough on a slow phone, do the realtime bots (hockey, fighters, snake) feel fair? Strength numbers live at the top of each packages/funzy_games/lib/bots/*_bot.dart
+[ ] Choose the final app icon: concepts A (F) and D (buddy) are both built; A is active, switch with tools/set_icon.sh d. Rebuild the APK to see it on a phone (icon art not yet checked on a real launcher)

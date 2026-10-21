@@ -1,5 +1,6 @@
 library;
 
+export 'bot/bot.dart';
 export 'game/game.dart';
 export 'protocol/envelope.dart';
 export 'room/room_client.dart';

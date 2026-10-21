@@ -437,9 +437,9 @@ void main() {
         200,
         scrollable: find.byType(Scrollable).first,
       );
-      expect(find.text('Easy · 16 cards'), findsOneWidget);
-      expect(find.text('Normal · 24 cards'), findsOneWidget);
-      expect(find.text('Hard · 36 cards'), findsOneWidget);
+      expect(find.text('Small · 16 cards'), findsOneWidget);
+      expect(find.text('Medium · 24 cards'), findsOneWidget);
+      expect(find.text('Large · 36 cards'), findsOneWidget);
       await tester.ensureVisible(find.byKey(const ValueKey('mode-2')));
       await tester.pump();
       await tester.tap(find.byKey(const ValueKey('mode-2')));

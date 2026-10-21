@@ -1,13 +1,14 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:funzy_core/funzy_core.dart';
 
 import '../../audio/sfx.dart';
 import '../../ui/theme.dart';
+import '../../ui/clay.dart';
 import '../shared/player_chip.dart';
 import '../shared/state_builder.dart';
+import '../../ui/haptics.dart';
 
 /// The twelve faces, in symbol order.
 const memoryFaces = <(IconData, Color)>[
@@ -141,7 +142,7 @@ class MemoryView extends StatelessWidget {
                                           !previewing &&
                                           cards[r * cols + c] < 0
                                       ? () {
-                                          HapticFeedback.selectionClick();
+                                          Haptics.selection();
                                           session.sendAction({
                                             'card': r * cols + c,
                                           });
@@ -217,53 +218,41 @@ class _MemoryCardTileState extends State<MemoryCardTile> {
     // The picture last shown, never a made-up one (that was a heart).
     if (widget.face >= 0) _lastFace = widget.face;
     final width = widget.width;
-    final radius = BorderRadius.circular(width * 0.22);
     final up = widget.face >= 0;
     final instant = MediaQuery.disableAnimationsOf(context);
 
-    Widget back() => Container(
-      decoration: BoxDecoration(
-        borderRadius: radius,
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF9C7BFF), _cardBack],
+    final depth = math.max(3.0, width * 0.07);
+    Widget back() => Clay(
+      radius: width * 0.22,
+      depth: depth,
+      color: _cardBack,
+      child: Center(
+        child: Text(
+          '?',
+          style: funzyDisplay(size: width * 0.55, color: Colors.white70),
         ),
-      ),
-      alignment: Alignment.center,
-      child: Text(
-        '?',
-        style: funzyDisplay(size: width * 0.55, color: Colors.white54),
       ),
     );
 
     Widget front() {
       // A card that has never been face up has nothing to draw yet.
       final face = _lastFace;
-      return Container(
-        decoration: BoxDecoration(
-          borderRadius: radius,
-          color: Colors.white,
-          border: Border.all(
-            color: widget.matched ? FunzyColors.primary : Colors.transparent,
-            width: 3,
-          ),
-          boxShadow: [
-            if (widget.matched)
-              BoxShadow(
-                color: FunzyColors.primary.withValues(alpha: 0.5),
-                blurRadius: 12,
-              ),
-          ],
+      return Clay(
+        radius: width * 0.22,
+        depth: depth,
+        ring: widget.matched ? FunzyColors.mint : null,
+        color: widget.matched
+            ? Color.lerp(FunzyColors.surface, FunzyColors.mint, 0.3)!
+            : FunzyColors.surface,
+        child: Center(
+          child: face < 0
+              ? null
+              : Icon(
+                  memoryFaces[face % memoryFaces.length].$1,
+                  color: memoryFaces[face % memoryFaces.length].$2,
+                  size: width * 0.62,
+                ),
         ),
-        alignment: Alignment.center,
-        child: face < 0
-            ? null
-            : Icon(
-                memoryFaces[face % memoryFaces.length].$1,
-                color: memoryFaces[face % memoryFaces.length].$2,
-                size: width * 0.62,
-              ),
       );
     }
 

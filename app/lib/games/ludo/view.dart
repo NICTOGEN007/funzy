@@ -3,7 +3,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
-import 'package:flutter/services.dart';
 import 'package:funzy_core/funzy_core.dart';
 import 'package:funzy_games/funzy_games.dart';
 
@@ -13,6 +12,7 @@ import '../shared/player_chip.dart';
 import '../shared/state_builder.dart';
 import '../snakesladders/die.dart';
 import 'painter.dart';
+import '../../ui/haptics.dart';
 
 /// How long the die tumbles before the result shows and tokens move.
 const _tumble = Duration(milliseconds: 650);
@@ -136,7 +136,7 @@ class _LudoBodyState extends State<_LudoBody> with TickerProviderStateMixin {
         const Duration(milliseconds: 350),
         () => _sfx.play(Sfx.crash),
       );
-      HapticFeedback.mediumImpact();
+      Haptics.medium();
     }
     if (last['to'] == LudoBoard.home) {
       Future<void>.delayed(
@@ -226,7 +226,7 @@ class _LudoBodyState extends State<_LudoBody> with TickerProviderStateMixin {
 
   void _roll() {
     if (!_canRoll) return;
-    HapticFeedback.selectionClick();
+    Haptics.selection();
     _session.sendAction({'type': 'roll'});
   }
 
@@ -244,7 +244,7 @@ class _LudoBodyState extends State<_LudoBody> with TickerProviderStateMixin {
       }
     }
     if (best == null) return;
-    HapticFeedback.selectionClick();
+    Haptics.selection();
     _session.sendAction({'type': 'move', 'token': best});
   }
 

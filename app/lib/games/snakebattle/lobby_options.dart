@@ -43,7 +43,7 @@ class SnakeBattleLobbyOptions extends StatelessWidget {
               selectedColor: FunzyColors.primary,
               labelStyle: TextStyle(
                 fontWeight: FontWeight.w700,
-                color: selected == v ? FunzyColors.onAccent : Colors.white,
+                color: selected == v ? FunzyColors.onAccent : FunzyColors.ink,
               ),
               onSelected: isHost ? (_) => client.setOptions(change(v)) : null,
             ),

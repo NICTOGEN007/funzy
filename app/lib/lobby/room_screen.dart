@@ -5,6 +5,7 @@ import 'package:funzy_core/funzy_core.dart';
 import '../audio/sfx.dart';
 import '../games/registry.dart';
 import '../ui/bounce.dart';
+import '../ui/clay.dart';
 import '../ui/orientation_lock.dart';
 import '../ui/theme.dart';
 import '../ui/widgets.dart';
@@ -19,23 +20,26 @@ class RoomScreen extends StatelessWidget {
 
   Future<void> _confirmLeave(BuildContext context) async {
     final isHost = controller.client.isHost;
+    final solo = controller.isSolo;
     final leave = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Leave room?'),
+        title: Text(solo ? 'Quit this game?' : 'Leave room?'),
         content: Text(
-          isHost
+          solo
+              ? 'The match against the bots ends.'
+              : isHost
               ? 'You are the host, so this closes the room for everyone.'
               : 'You will drop out of the room.',
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Stay'),
+            child: Text(solo ? 'Keep playing' : 'Stay'),
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Leave'),
+            child: Text(solo ? 'Quit' : 'Leave'),
           ),
         ],
       ),
@@ -210,7 +214,7 @@ class _Lobby extends StatelessWidget {
                 ? Bounce(
                     child: FilledButton.icon(
                       style: FilledButton.styleFrom(
-                        backgroundColor: FunzyColors.markO,
+                        backgroundColor: FunzyColors.mint,
                         foregroundColor: FunzyColors.onAccent,
                       ),
                       onPressed: () => client.setReady(false),
@@ -280,7 +284,7 @@ class _Lobby extends StatelessWidget {
                           else
                             const _Badge(
                               label: 'Not ready',
-                              color: FunzyColors.textMuted,
+                              color: FunzyColors.surfaceHigh,
                             ),
                         ],
                       ),
@@ -346,12 +350,12 @@ class _CodeCard extends StatelessWidget {
       child: Column(
         children: [
           const Text(
-            'ROOM CODE',
+            'Room code',
             style: TextStyle(
               color: FunzyColors.textMuted,
-              fontSize: 12,
+              fontSize: 14,
               fontWeight: FontWeight.w800,
-              letterSpacing: 1.4,
+              letterSpacing: 0.4,
             ),
           ),
           const SizedBox(height: 6),
@@ -381,16 +385,15 @@ class _Badge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.16),
-        borderRadius: BorderRadius.circular(20),
-      ),
+    return Clay(
+      color: color,
+      radius: 20,
+      depth: 3,
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 4),
       child: Text(
         label,
-        style: TextStyle(
-          color: color,
+        style: const TextStyle(
+          color: FunzyColors.onAccent,
           fontSize: 12,
           fontWeight: FontWeight.w800,
         ),
@@ -442,7 +445,11 @@ class _GameStage extends StatelessWidget {
               curve: Curves.easeOut,
               child: result == null
                   ? const SizedBox(width: double.infinity)
-                  : _ResultPanel(client: client, session: session),
+                  : _ResultPanel(
+                      client: client,
+                      session: session,
+                      solo: controller.isSolo,
+                    ),
             ),
           ],
         );
@@ -505,10 +512,17 @@ class _Scoreboard extends StatelessWidget {
 }
 
 class _ResultPanel extends StatelessWidget {
-  const _ResultPanel({required this.client, required this.session});
+  const _ResultPanel({
+    required this.client,
+    required this.session,
+    required this.solo,
+  });
 
   final RoomClient client;
   final GameSession session;
+
+  /// Playing the bots: "back" goes to the picker, not a room lobby.
+  final bool solo;
 
   @override
   Widget build(BuildContext context) {
@@ -537,7 +551,11 @@ class _ResultPanel extends StatelessWidget {
           children: [
             Text(
               title,
-              style: funzyDisplay(size: 32, color: color, letterSpacing: 0.4),
+              style: funzyDisplay(
+                size: 32,
+                color: FunzyColors.deep(color),
+                letterSpacing: 0.4,
+              ),
             ),
             const SizedBox(height: 2),
             Text(
@@ -558,8 +576,10 @@ class _ResultPanel extends StatelessWidget {
               Bounce(
                 sound: Sfx.back,
                 child: OutlinedButton(
-                  onPressed: client.returnToLobby,
-                  child: const Text('Back to lobby'),
+                  onPressed: solo
+                      ? () => Navigator.of(context).maybePop()
+                      : client.returnToLobby,
+                  child: Text(solo ? 'Pick another game' : 'Back to lobby'),
                 ),
               ),
             ] else
@@ -616,8 +636,8 @@ class _StatusBanner extends StatelessWidget {
               margin: const EdgeInsets.fromLTRB(20, 4, 20, 4),
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               decoration: BoxDecoration(
-                color: FunzyColors.gold.withValues(alpha: 0.16),
-                borderRadius: BorderRadius.circular(14),
+                color: FunzyColors.gold.withValues(alpha: 0.35),
+                borderRadius: BorderRadius.circular(18),
               ),
               child: Row(
                 children: [
@@ -626,7 +646,7 @@ class _StatusBanner extends StatelessWidget {
                     height: 14,
                     child: CircularProgressIndicator(
                       strokeWidth: 2,
-                      color: FunzyColors.gold,
+                      color: FunzyColors.ink,
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -634,8 +654,8 @@ class _StatusBanner extends StatelessWidget {
                     child: Text(
                       text,
                       style: const TextStyle(
-                        color: FunzyColors.gold,
-                        fontWeight: FontWeight.w600,
+                        color: FunzyColors.ink,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                   ),

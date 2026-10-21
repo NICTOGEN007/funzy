@@ -76,7 +76,9 @@ class _HockeyLobbyOptionsState extends State<HockeyLobbyOptions> {
                     selectedColor: FunzyColors.primary,
                     labelStyle: TextStyle(
                       fontWeight: FontWeight.w700,
-                      color: target == n ? FunzyColors.onAccent : Colors.white,
+                      color: target == n
+                          ? FunzyColors.onAccent
+                          : FunzyColors.ink,
                     ),
                     onSelected: isHost
                         ? (_) => _client.setOptions({'pointsToWin': n})
