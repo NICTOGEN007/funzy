@@ -103,3 +103,7 @@ Players on the same Wi-Fi find rooms by mDNS or join with a room code; online pr
 Games: Tic-Tac-Toe (2 players), Snakes & Ladders (2-8 players), Glow Hockey (2 or 4 players), Funzy Fighters (2 players), Snake Battle (2-6 players), Connect 4 (2), Dots & Boxes (2-4), Memory Match (2-6), Ludo (2-4), Checkers (2), Chess (2), Battleship (2), Tug of War (2-8).
 Done: LAN play, host rematch, running win tally per room, themed UI, reconnects (a dropped guest keeps their seat for 20s and rejoins with a private token; the host and guests see a banner meanwhile).
 v1 still to do: feel-testing Glow Hockey and Snake Battle on real phones (puck speed, friction, lag; snake speed and swipe feel), testing on real devices.
+
+## License
+
+Funzy's own code is released under the [MIT License](LICENSE). Bundled third-party assets keep their own licenses (for example the Lilita One font, SIL Open Font License, in `OFL-LilitaOne.txt`).
